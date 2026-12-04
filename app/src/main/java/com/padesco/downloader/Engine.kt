@@ -29,6 +29,19 @@ object Engine {
         ready = true
     }
 
+    fun updateDue(context: Context): Boolean {
+        val last = context.getSharedPreferences("padesco", Context.MODE_PRIVATE).getLong("engine_updated", 0L)
+        return System.currentTimeMillis() - last > 12L * 3600L * 1000L
+    }
+
+    fun update(context: Context, nightly: Boolean) {
+        ensureInit(context)
+        val channel = if (nightly) YoutubeDL.UpdateChannel.NIGHTLY else YoutubeDL.UpdateChannel.STABLE
+        YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, channel)
+        context.getSharedPreferences("padesco", Context.MODE_PRIVATE)
+            .edit().putLong("engine_updated", System.currentTimeMillis()).apply()
+    }
+
     fun analyze(url: String): Media {
         val scheme = url.substringBefore(":", "").lowercase()
         if (scheme != "http" && scheme != "https") throw IllegalArgumentException("Le lien n'est pas valide.")
