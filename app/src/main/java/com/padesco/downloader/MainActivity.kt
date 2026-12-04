@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < 29) needed.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         if (Build.VERSION.SDK_INT >= 33) needed.add(Manifest.permission.POST_NOTIFICATIONS)
         if (needed.isNotEmpty()) permissions.launch(needed.toTypedArray())
+        DownloadState.open.value = intent?.getStringExtra("open")
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -63,6 +64,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        DownloadState.open.value = intent.getStringExtra("open")
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -82,6 +88,8 @@ fun App() {
             mode = context.getSharedPreferences("padesco", 0).getString("mode", "simple") ?: "simple"
             parts = context.getSharedPreferences("padesco", 0).getBoolean("parts", true)
             Engine.parts = parts
+            voice = context.getSharedPreferences("padesco", 0).getBoolean("voice", true)
+            Voice.enabled = voice
         }
     }
     val status by DownloadState.flow.collectAsState()
@@ -115,6 +123,23 @@ fun App() {
                 }
             }
         }
+    }
+
+    val target by DownloadState.open.collectAsState()
+    LaunchedEffect(target) {
+        when (target) {
+            "library" -> {
+                model.filter = when ((model.lastRequest ?: JobStore.last(context))?.choice?.kind) {
+                    "audio" -> "audio"
+                    "image" -> "image"
+                    "file" -> "file"
+                    else -> "video"
+                }
+                model.screen = "library"
+            }
+            "download" -> if (DownloadState.flow.value.state != "idle") model.screen = "download"
+        }
+        if (target != null) DownloadState.open.value = null
     }
 
     fun installUpdate() {
@@ -181,6 +206,7 @@ fun App() {
             model.media = null
             model.found = ""
             model.finished = false
+            Voice.link(context, link)
             val began = System.currentTimeMillis()
             if (youtubeId(link) != null) {
                 launch {
@@ -195,6 +221,7 @@ fun App() {
                 model.picked = result.entries.indices.toSet()
                 model.moreOptions = false
                 model.finished = true
+                Voice.say(context, "analyse")
                 delay(700)
                 model.screen = "result"
             } catch (e: Exception) {
@@ -243,6 +270,19 @@ fun App() {
             model.media?.let { model.choice = defaultChoice(it, value == "pro", model.tier) }
         },
         install = { installUpdate() },
+        voice = { value ->
+            model.voice = value
+            Voice.enabled = value
+            context.getSharedPreferences("padesco", 0).edit().putBoolean("voice", value).apply()
+        },
+        notifications = {
+            val intent = if (Build.VERSION.SDK_INT >= 26) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
+            }
+            context.startActivity(intent)
+        },
         files = {
             model.filter = when (model.lastRequest?.choice?.kind) {
                 "audio" -> "audio"

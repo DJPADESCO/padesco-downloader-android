@@ -50,7 +50,7 @@ object UrlGuard {
 object Direct {
     private const val AGENT = "Mozilla/5.0"
 
-    private fun open(url: String, method: String, offset: Long = 0, end: Long = -1): HttpURLConnection {
+    private fun open(url: String, method: String, offset: Long = 0, end: Long = -1, headers: Map<String, String> = emptyMap()): HttpURLConnection {
         var current = url
         repeat(5) {
             if (!UrlGuard.isPublic(current)) throw IOException("adresse non publique")
@@ -60,6 +60,7 @@ object Direct {
             connection.connectTimeout = if (method == "HEAD") 6000 else 15000
             connection.readTimeout = if (method == "HEAD") 6000 else 30000
             connection.setRequestProperty("User-Agent", AGENT)
+            headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
             if (end >= 0) {
                 connection.setRequestProperty("Range", "bytes=$offset-$end")
             } else if (offset > 0) {
@@ -107,8 +108,8 @@ object Direct {
         }
     }
 
-    private fun splittable(source: String): Long = try {
-        val connection = open(source, "GET", 0, 0)
+    private fun splittable(source: String, headers: Map<String, String>): Long = try {
+        val connection = open(source, "GET", 0, 0, headers)
         try {
             if (connection.responseCode == 206) {
                 connection.getHeaderField("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: 0L
@@ -122,37 +123,49 @@ object Direct {
         0L
     }
 
-    private fun segmented(source: String, folder: File, name: String, total: Long, shouldStop: () -> Boolean, onProgress: (Float) -> Unit): File {
-        val count = 4
+    private fun segmented(source: String, folder: File, name: String, total: Long, headers: Map<String, String>, shouldStop: () -> Boolean, onProgress: (Float) -> Unit): File {
+        val count = 6
         val size = total / count
-        val pieces = (0 until count).map { File(folder, "$name.$total.$it") }
-        val received = AtomicLong(pieces.sumOf { if (it.exists()) it.length() else 0L })
+        val pieces = (0 until count).map { File(folder, "$name.$total.$it.part") }
+        val lengths = LongArray(count) { if (pieces[it].exists()) pieces[it].length() else 0L }
         val failure = AtomicReference<Exception?>(null)
+        val lock = Any()
+        fun full(index: Int) = if (index == count - 1) total - size * (count - 1) else size
+        fun report() = synchronized(lock) {
+            val done = lengths.sum()
+            Meter.set(done, total, (0 until count).map { lengths[it].toFloat() / full(it) })
+            onProgress(done * 100f / total)
+        }
+        report()
         val threads = (0 until count).map { index ->
             thread {
                 try {
                     val start = index * size
-                    val end = if (index == count - 1) total - 1 else start + size - 1
-                    val piece = pieces[index]
-                    val have = if (piece.exists()) piece.length() else 0L
-                    if (start + have <= end) {
-                        val connection = open(source, "GET", start + have, end)
-                        try {
-                            if (connection.responseCode != 206) throw IOException("HTTP " + connection.responseCode)
-                            connection.inputStream.use { input ->
-                                FileOutputStream(piece, true).use { output ->
-                                    val buffer = ByteArray(131072)
+                    val end = start + full(index) - 1
+                    val buffer = ByteArray(131072)
+                    FileOutputStream(pieces[index], true).use { output ->
+                        while (start + lengths[index] <= end && failure.get() == null) {
+                            val from = start + lengths[index]
+                            val to = minOf(end, from + 4L * 1024 * 1024 - 1)
+                            val connection = open(source, "GET", from, to, headers)
+                            try {
+                                if (connection.responseCode != 206) throw IOException("HTTP " + connection.responseCode)
+                                var got = 0L
+                                connection.inputStream.use { input ->
                                     while (failure.get() == null) {
                                         if (shouldStop()) throw CancellationException("arrêté")
                                         val read = input.read(buffer)
                                         if (read < 0) break
                                         output.write(buffer, 0, read)
-                                        onProgress(received.addAndGet(read.toLong()) * 100f / total)
+                                        got += read
+                                        synchronized(lock) { lengths[index] += read.toLong() }
+                                        report()
                                     }
                                 }
+                                if (got == 0L) throw IOException("aucune donnée")
+                            } finally {
+                                connection.disconnect()
                             }
-                        } finally {
-                            connection.disconnect()
                         }
                     }
                 } catch (e: Exception) {
@@ -173,15 +186,15 @@ object Direct {
         return result
     }
 
-    fun download(source: String, folder: File, name: String, shouldStop: () -> Boolean, onProgress: (Float) -> Unit): File {
+    fun download(source: String, folder: File, name: String, shouldStop: () -> Boolean, headers: Map<String, String> = emptyMap(), onProgress: (Float) -> Unit): File {
         folder.mkdirs()
         if (Engine.parts && !File(folder, "$name.part").exists()) {
-            val total = splittable(source)
-            if (total > 4L * 1024 * 1024) return segmented(source, folder, name, total, shouldStop, onProgress)
+            val total = splittable(source, headers)
+            if (total > 4L * 1024 * 1024) return segmented(source, folder, name, total, headers, shouldStop, onProgress)
         }
         val part = File(folder, "$name.part")
         val offset = if (part.exists()) part.length() else 0L
-        val connection = open(source, "GET", offset)
+        val connection = open(source, "GET", offset, -1, headers)
         try {
             val code = connection.responseCode
             if (code == 416 && offset > 0) return part
@@ -199,7 +212,10 @@ object Direct {
                         if (count < 0) break
                         output.write(buffer, 0, count)
                         received += count
-                        if (total > 0) onProgress(received * 100f / total)
+                        if (total > 0) {
+                            Meter.set(received, total, emptyList())
+                            onProgress(received * 100f / total)
+                        }
                     }
                 }
             }

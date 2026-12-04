@@ -241,19 +241,49 @@ object Engine {
         }
     }
 
+    fun prefetch(url: String, choice: Choice, folder: File, shouldStop: () -> Boolean, onProgress: (Float) -> Unit) {
+        folder.mkdirs()
+        val request = YoutubeDLRequest(url)
+        configure(request, choice, folder)
+        request.addOption("--dump-single-json")
+        val text = YoutubeDL.getInstance().execute(request).out.trim()
+        val json = JSONObject(text)
+        val target = json.text("_filename").ifEmpty { json.text("filename") }
+        if (target.isEmpty()) return
+        val requested = json.optJSONArray("requested_formats")
+        val formats = if (requested != null) (0 until requested.length()).map { requested.getJSONObject(it) } else listOf(json)
+        if (formats.any { it.text("protocol") !in listOf("http", "https") || it.text("url").isEmpty() }) return
+        File(folder, "info.pdljson").writeText(text)
+        formats.forEach { format ->
+            val file = if (requested == null) {
+                File(target)
+            } else {
+                File(target.substringBeforeLast('.') + ".f" + format.text("format_id") + "." + format.text("ext"))
+            }
+            val headers = HashMap<String, String>()
+            format.optJSONObject("http_headers")?.let { source ->
+                source.keys().forEach { key -> headers[key] = source.optString(key) }
+            }
+            val part = Direct.download(format.text("url"), folder, file.name, shouldStop, headers, onProgress)
+            if (!part.renameTo(file)) throw java.io.IOException("fichier illisible")
+        }
+    }
+
     fun downloadItem(url: String, choice: Choice, folder: File, processId: String, onProgress: (Float, String) -> Unit): File {
         folder.mkdirs()
-        val saved = infoFile(url)?.takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() < FRESH }
+        val ready = File(folder, "info.pdljson").takeIf { it.exists() }
+        val saved = ready ?: infoFile(url)?.takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() < FRESH }
         try {
             run(url, saved, parts, choice, folder, processId, onProgress)
         } catch (e: Exception) {
             if (e.javaClass.simpleName == "CanceledException" || (saved == null && !parts)) throw e
             saved?.delete()
             folder.listFiles()?.forEach { it.delete() }
+            Meter.reset()
             run(url, null, false, choice, folder, processId, onProgress)
         }
         val done = folder.listFiles()
-            ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.endsWith(".aria2") && !it.name.contains(".temp.") }
+            ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.endsWith(".aria2") && !it.name.endsWith(".pdljson") && !it.name.contains(".temp.") }
             ?.maxByOrNull { it.length() }
         return done ?: throw IllegalStateException("fichier final introuvable")
     }
@@ -267,13 +297,15 @@ object Engine {
         configure(request, choice, folder)
         if (split) {
             request.addOption("--concurrent-fragments", "4")
+            request.addOption("--progress")
             request.addOption("--downloader", "libaria2c.so")
-            request.addOption("--external-downloader-args", "aria2c:\"-x 8 -s 8 -k 1M\"")
+            request.addOption("--external-downloader-args", "aria2c:\"-x 8 -s 8 -k 1M --summary-interval=1\"")
         }
         YoutubeDL.getInstance().execute(
             request = request,
             processId = processId,
             callback = { progress, _, line ->
+                Meter.read(line, progress)
                 val processing = line.startsWith("[Merger]") || line.startsWith("[ExtractAudio]") ||
                     line.startsWith("[VideoRemuxer]") || line.startsWith("[VideoConvertor]") ||
                     line.startsWith("[Metadata]")

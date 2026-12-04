@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -98,6 +100,7 @@ class AppModel {
     var found by mutableStateOf("")
     var seconds by mutableStateOf(0.0)
     var finished by mutableStateOf(false)
+    var voice by mutableStateOf(true)
 }
 
 class Actions(
@@ -113,6 +116,8 @@ class Actions(
     val mode: (String) -> Unit,
     val install: () -> Unit,
     val files: () -> Unit,
+    val voice: (Boolean) -> Unit,
+    val notifications: () -> Unit,
     val parts: (Boolean) -> Unit,
     val update: () -> Unit,
     val battery: () -> Unit,
@@ -186,6 +191,16 @@ fun recommendations(media: Media, pro: Boolean, tier: Tier): List<Rec> {
 
 fun defaultChoice(media: Media, pro: Boolean, tier: Tier): Choice =
     recommendations(media, pro, tier).firstOrNull()?.choice ?: initialChoice(media, pro)
+
+fun describe(status: DownloadStatus): String {
+    if (status.quiet >= 20) return "Aucune donnée depuis ${status.quiet} s"
+    if (status.percent <= 0f && status.received <= 0L) return status.message
+    val parts = ArrayList<String>()
+    parts.add("${status.percent.toInt()} %")
+    if (status.total > 0) parts.add("${formatSize(status.received)} sur ${formatSize(status.total)}")
+    if (status.speed > 0) parts.add("${formatSize(status.speed)}/s")
+    return parts.joinToString(" · ")
+}
 
 fun stageOf(status: DownloadStatus): Int = when {
     status.state == "done" -> 3
@@ -339,6 +354,10 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         }
         if (model.analyzing && model.found.isNotEmpty()) Text(model.found, color = Color.White)
         if (model.engine.isNotEmpty()) Text(model.engine, color = Sky, fontSize = 14.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Voix assistant", color = Sky, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Switch(checked = model.voice, onCheckedChange = actions.voice)
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Téléchargement en plusieurs parties", color = Sky, fontSize = 14.sp, modifier = Modifier.weight(1f))
             Switch(checked = model.parts, onCheckedChange = actions.parts, enabled = !running)
@@ -676,7 +695,23 @@ fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
                 )
                 if (status.state == "running") {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Ring(status.percent, stage != 1)
+                        Ring(status.percent, status.percent <= 0f || stage == 2)
+                    }
+                    Text(describe(status), color = if (status.quiet >= 20) Danger else Navy, fontWeight = FontWeight.Bold)
+                    if (status.parts.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            status.parts.forEach { value ->
+                                LinearProgressIndicator(
+                                    progress = { value },
+                                    modifier = Modifier.weight(1f).height(10.dp),
+                                    color = Blue,
+                                    trackColor = Selected
+                                )
+                            }
+                        }
+                    }
+                    if (!NotificationManagerCompat.from(LocalContext.current).areNotificationsEnabled()) {
+                        TextButton(onClick = actions.notifications) { Text("Activer les notifications") }
                     }
                     steps.forEachIndexed { index, name ->
                         val mark = if (index < stage) "✓" else if (index == stage) "●" else "○"

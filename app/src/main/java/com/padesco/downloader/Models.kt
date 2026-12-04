@@ -47,5 +47,10 @@ data class JobRequest(
 data class DownloadStatus(
     val state: String = "idle",
     val percent: Float = 0f,
-    val message: String = ""
+    val message: String = "",
+    val received: Long = 0L,
+    val total: Long = 0L,
+    val speed: Long = 0L,
+    val quiet: Int = 0,
+    val parts: List<Float> = emptyList()
 )

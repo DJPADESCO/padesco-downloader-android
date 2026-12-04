@@ -66,6 +66,18 @@ object Worker {
         val id = "p" + System.nanoTime()
         current = id
         try {
+            Meter.reset()
+            if (Engine.parts) {
+                try {
+                    Engine.prefetch(url, choice, folder, shouldStop) { update(it, "Téléchargement$prefix") }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    folder.listFiles()?.forEach { it.delete() }
+                    Meter.reset()
+                }
+            }
+            if (shouldStop()) throw CancellationException("arrêté")
             return Engine.downloadItem(url, choice, folder, id) { progress, label ->
                 if (label.isNotEmpty()) {
                     update(100f, label + prefix)

@@ -53,7 +53,7 @@ object Updater {
     fun download(context: Context, release: Release, onProgress: (Float) -> Unit): File {
         val folder = File(context.cacheDir, "update")
         folder.deleteRecursively()
-        val part = Direct.download(release.url, folder, "PDL.apk", { false }, onProgress)
+        val part = Direct.download(release.url, folder, "PDL.apk", { false }, onProgress = onProgress)
         val apk = File(folder, "PDL.apk")
         if (!part.renameTo(apk)) throw java.io.IOException("fichier de mise à jour illisible")
         return apk

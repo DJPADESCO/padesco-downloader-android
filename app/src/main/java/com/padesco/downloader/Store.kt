@@ -10,6 +10,11 @@ object DownloadState {
 
     @Volatile
     var pending: JobRequest? = null
+
+    @Volatile
+    var title = "PDL"
+
+    val open = MutableStateFlow<String?>(null)
 }
 
 object JobStore {
