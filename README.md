@@ -1,7 +1,11 @@
 # PADESCO Downloader pour Android
 
-Application Android native (Kotlin) pour télécharger vidéos, audio, images et fichiers, avec le moteur yt-dlp embarqué.
+Application Android native (Kotlin) pour télécharger vidéos, audio, images et fichiers, avec yt-dlp et ffmpeg embarqués.
 
-État : prototype. La version Termux est dans le dépôt padesco-downloader.
+Fonctions : onglets Simple et Pro, playlists, téléchargement en arrière-plan avec notification, arrêt et reprise, rangement dans Download/PADESCO Downloader.
 
-Licence MIT.
+État : version de test. Compile avec GitHub Actions : l'APK se récupère dans l'onglet Actions.
+
+La version Termux est dans le dépôt padesco-downloader (licence MIT).
+
+Licence GPL-3.0.

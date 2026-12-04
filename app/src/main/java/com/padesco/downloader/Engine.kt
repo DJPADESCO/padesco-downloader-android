@@ -1,0 +1,193 @@
+package com.padesco.downloader
+
+import android.content.Context
+import android.os.Environment
+import android.os.StatFs
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import java.io.File
+import org.json.JSONObject
+
+private fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key, "")
+
+private fun fileSize(item: JSONObject): Long? =
+    item.optLong("filesize", 0).takeIf { it > 0 } ?: item.optLong("filesize_approx", 0).takeIf { it > 0 }
+
+object Engine {
+    data class Prepared(val warnings: List<String>, val error: String?)
+
+    @Volatile
+    private var ready = false
+
+    @Synchronized
+    fun ensureInit(context: Context) {
+        if (ready) return
+        val app = context.applicationContext
+        YoutubeDL.getInstance().init(app)
+        FFmpeg.getInstance().init(app)
+        ready = true
+    }
+
+    fun analyze(url: String): Media {
+        val scheme = url.substringBefore(":", "").lowercase()
+        if (scheme != "http" && scheme != "https") throw IllegalArgumentException("Le lien n'est pas valide.")
+        if (!UrlGuard.isPublic(url)) throw IllegalArgumentException("Lien inaccessible ou non autorisé.")
+        Direct.probe(url)?.let { return it }
+        val request = YoutubeDLRequest(url)
+        request.addOption("--dump-single-json")
+        request.addOption("--flat-playlist")
+        request.addOption("--no-warnings")
+        request.addOption("--socket-timeout", "20")
+        val response = YoutubeDL.getInstance().execute(request)
+        return parse(JSONObject(response.out.trim()))
+    }
+
+    private fun parse(json: JSONObject): Media {
+        val platform = json.text("extractor_key")
+        val title = json.text("title").ifEmpty { "Sans titre" }
+        val items = json.optJSONArray("entries")
+        if (items != null) {
+            val list = ArrayList<Entry>()
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val link = item.text("url").ifEmpty { item.text("webpage_url") }
+                if (link.startsWith("http")) {
+                    list.add(Entry(item.text("title").ifEmpty { "Sans titre" }, link))
+                }
+            }
+            return Media(type = "playlist", title = title, platform = platform, entries = list)
+        }
+        val formats = ArrayList<JSONObject>()
+        val array = json.optJSONArray("formats")
+        if (array != null) {
+            for (i in 0 until array.length()) {
+                array.optJSONObject(i)?.let { formats.add(it) }
+            }
+        }
+        val video = formats.filter { it.text("vcodec") != "none" && it.optInt("height", 0) > 0 }
+        val audioOnly = formats.filter { it.text("vcodec") == "none" && it.text("acodec") != "none" }
+        val bestAudio = audioOnly.maxByOrNull { it.optDouble("abr", 0.0) }
+        val audioSize = bestAudio?.let { fileSize(it) } ?: 0L
+        val heights = video.map { it.optInt("height", 0) }.distinct().sortedDescending()
+        val rows = heights.map { height ->
+            val matches = video.filter { it.optInt("height", 0) == height }
+            val best = matches.maxWith(
+                compareBy<JSONObject>({ it.optDouble("fps", 0.0) }, { it.optDouble("tbr", 0.0) })
+            )
+            var size = fileSize(best)
+            if (size != null && best.text("acodec") == "none") size += audioSize
+            QualityRow(
+                height = height,
+                fps = best.optDouble("fps", 0.0).takeIf { it > 0 },
+                codec = best.text("vcodec").substringBefore('.').ifEmpty { null },
+                bitrate = best.optDouble("tbr", 0.0).takeIf { it > 0 },
+                size = size
+            )
+        }
+        return Media(
+            type = "video",
+            title = title,
+            platform = platform,
+            thumbnail = json.text("thumbnail").ifEmpty { null },
+            duration = json.optDouble("duration", 0.0).takeIf { it > 0 },
+            qualities = heights,
+            rows = rows,
+            hasAudio = formats.any { it.text("acodec") != "none" },
+            audioCodec = bestAudio?.text("acodec")?.ifEmpty { null },
+            audioBitrate = bestAudio?.optDouble("abr", 0.0)?.takeIf { it > 0 },
+            audioSize = audioSize.takeIf { it > 0 }
+        )
+    }
+
+    fun prepare(request: JobRequest): Prepared {
+        val media = request.media
+        val choice = request.choice
+        val free = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+        val warnings = ArrayList<String>()
+        if (media.type == "playlist") {
+            val count = request.urls?.size ?: 0
+            if (free < 1024L * 1024 * 1024) return Prepared(emptyList(), "Espace de stockage insuffisant.")
+            if (count > 10) warnings.add("$count éléments : le téléchargement peut être long et occuper beaucoup d'espace.")
+            if (choice.kind == "video" && (choice.quality == null || choice.quality > 1080)) {
+                warnings.add("Au-dessus de 1080p, certains lecteurs peuvent avoir du mal.")
+            }
+            return Prepared(warnings, null)
+        }
+        var size = 0L
+        var height = 0
+        when {
+            media.type == "file" -> size = media.size ?: 0L
+            choice.kind == "video" -> {
+                val row = media.rows.firstOrNull { it.height == choice.quality } ?: media.rows.firstOrNull()
+                size = row?.size ?: 0L
+                height = choice.quality ?: media.qualities.firstOrNull() ?: 0
+            }
+            choice.kind == "audio" -> {
+                size = media.audioSize ?: 0L
+                if (choice.format == "wav" || choice.format == "flac") {
+                    size = maxOf(size, ((media.duration ?: 0.0) * 192000).toLong())
+                }
+            }
+        }
+        if (size * 2.2 > free) return Prepared(emptyList(), "Espace de stockage insuffisant.")
+        if (size > 500L * 1024 * 1024) warnings.add("Fichier volumineux : environ ${size / 1048576} Mo.")
+        if (choice.kind == "video" && height > 1080) warnings.add("Au-dessus de 1080p, certains lecteurs peuvent avoir du mal.")
+        if (choice.kind == "video" && choice.format == "avi") warnings.add("La conversion en AVI peut être longue et réduire la qualité.")
+        return Prepared(warnings, null)
+    }
+
+    private fun configure(request: YoutubeDLRequest, choice: Choice, folder: File) {
+        request.addOption("--no-playlist")
+        request.addOption("--windows-filenames")
+        request.addOption("--no-warnings")
+        request.addOption("--newline")
+        request.addOption("--socket-timeout", "20")
+        request.addOption("--embed-metadata")
+        if (choice.kind == "video") {
+            val limit = choice.quality?.let { "[height<=$it]" } ?: ""
+            request.addOption("-f", "bv*$limit+ba/b$limit")
+            request.addOption("-o", File(folder, "%(title).80B [%(id)s] %(height)sp.%(ext)s").absolutePath)
+            if (choice.format == "mp4") request.addOption("-S", "res,vcodec:h264,acodec:m4a")
+            if (choice.format == "mp4" || choice.format == "mkv") {
+                request.addOption("--merge-output-format", choice.format)
+                request.addOption("--remux-video", choice.format)
+            }
+            if (choice.format == "avi") request.addOption("--recode-video", "avi")
+        } else {
+            val preferred = when (choice.format) {
+                "m4a" -> "bestaudio[ext=m4a]/"
+                "opus" -> "bestaudio[acodec=opus]/"
+                else -> ""
+            }
+            request.addOption("-f", "${preferred}bestaudio/best")
+            val suffix = if (choice.format == "mp3") " ${choice.bitrate}k" else ""
+            request.addOption("-o", File(folder, "%(title).80B [%(id)s]$suffix.%(ext)s").absolutePath)
+            if (choice.format != "original") {
+                request.addOption("-x")
+                request.addOption("--audio-format", choice.format)
+                if (choice.format == "mp3") request.addOption("--audio-quality", "${choice.bitrate}K")
+            }
+        }
+    }
+
+    fun downloadItem(url: String, choice: Choice, folder: File, processId: String, onProgress: (Float, String) -> Unit): File {
+        folder.mkdirs()
+        val request = YoutubeDLRequest(url)
+        configure(request, choice, folder)
+        YoutubeDL.getInstance().execute(
+            request = request,
+            processId = processId,
+            callback = { progress, _, line ->
+                val processing = line.startsWith("[Merger]") || line.startsWith("[ExtractAudio]") ||
+                    line.startsWith("[VideoRemuxer]") || line.startsWith("[VideoConvertor]") ||
+                    line.startsWith("[Metadata]")
+                onProgress(progress, if (processing) "Traitement du fichier..." else "")
+            }
+        )
+        val done = folder.listFiles()
+            ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.contains(".temp.") }
+            ?.maxByOrNull { it.length() }
+        return done ?: throw IllegalStateException("fichier final introuvable")
+    }
+}

@@ -1,0 +1,48 @@
+package com.padesco.downloader
+
+data class QualityRow(
+    val height: Int,
+    val fps: Double?,
+    val codec: String?,
+    val bitrate: Double?,
+    val size: Long?
+)
+
+data class Entry(val title: String, val url: String)
+
+data class Media(
+    val type: String,
+    val title: String,
+    val platform: String = "",
+    val thumbnail: String? = null,
+    val duration: Double? = null,
+    val qualities: List<Int> = emptyList(),
+    val rows: List<QualityRow> = emptyList(),
+    val hasAudio: Boolean = false,
+    val audioCodec: String? = null,
+    val audioBitrate: Double? = null,
+    val audioSize: Long? = null,
+    val mime: String = "",
+    val size: Long? = null,
+    val entries: List<Entry> = emptyList()
+)
+
+data class Choice(
+    val kind: String = "video",
+    val quality: Int? = null,
+    val format: String = "original",
+    val bitrate: String = "192"
+)
+
+data class JobRequest(
+    val url: String,
+    val media: Media,
+    val choice: Choice,
+    val urls: List<String>? = null
+)
+
+data class DownloadStatus(
+    val state: String = "idle",
+    val percent: Float = 0f,
+    val message: String = ""
+)
