@@ -1,4 +1,4 @@
-name: Build APK
+name: Build signed APK
 
 on:
   push:
@@ -20,37 +20,48 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Cle de signature
+
+      - name: Validate production signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/padesco.jks"
-            echo "KEYSTORE_FILE=$RUNNER_TEMP/padesco.jks" >> "$GITHUB_ENV"
-          fi
-      - name: Compilation
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || { echo "::error::KEYSTORE_BASE64 missing"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "::error::KEYSTORE_PASSWORD missing"; exit 1; }
+          KEYSTORE_PATH="$RUNNER_TEMP/padesco.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias padesco >/dev/null
+          echo "KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Build signed Release
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_FILE" ]; then
-            gradle --no-daemon assembleGithubRelease
-            cp app/build/outputs/apk/github/release/*.apk PDL.apk
-          else
-            gradle --no-daemon assembleGithubDebug
-            cp app/build/outputs/apk/github/debug/*.apk PDL.apk
-          fi
+          set -euo pipefail
+          gradle --no-daemon :app:assembleGithubRelease
+          APK="$(find app/build/outputs/apk/github/release -maxdepth 1 -name '*.apk' -type f -print -quit)"
+          test -n "$APK" && test -s "$APK"
+          cp "$APK" PDL.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: PDL
           path: PDL.apk
-      - name: Publication
-        if: env.KEYSTORE_FILE != ''
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "Version $VERSION deja publiee"
+          set -euo pipefail
+          VERSION="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          test -n "$VERSION"
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" PDL.apk --clobber
           else
-            gh release create "v$VERSION" PDL.apk --title "PDL $VERSION" --notes "PDL $VERSION" --target "$GITHUB_SHA"
+            gh release create "$TAG" PDL.apk --title "PADESCO DOWNLOADER $VERSION" --notes "PADESCO DOWNLOADER $VERSION" --target "$GITHUB_SHA"
           fi
