@@ -97,6 +97,7 @@ class AppModel {
     var parts by mutableStateOf(true)
     var found by mutableStateOf("")
     var seconds by mutableStateOf(0.0)
+    var finished by mutableStateOf(false)
 }
 
 class Actions(
@@ -111,6 +112,7 @@ class Actions(
     val play: () -> Unit,
     val mode: (String) -> Unit,
     val install: () -> Unit,
+    val files: () -> Unit,
     val parts: (Boolean) -> Unit,
     val update: () -> Unit,
     val battery: () -> Unit,
@@ -568,7 +570,9 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
         if (recs.isNotEmpty()) {
             Text("Choisis ton format", color = Color.White, fontWeight = FontWeight.Bold)
             recs.forEachIndexed { index, rec ->
-                RecCard(rec, rec.choice == model.choice, index == 0, enabled) { model.choice = rec.choice }
+                Appear(index) {
+                    RecCard(rec, rec.choice == model.choice, index == 0, enabled) { model.choice = rec.choice }
+                }
             }
         }
 
@@ -671,15 +675,8 @@ fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
                     fontSize = 20.sp
                 )
                 if (status.state == "running") {
-                    if (stage == 1) {
-                        LinearProgressIndicator(
-                            progress = { status.percent / 100f },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Blue,
-                            trackColor = Selected
-                        )
-                    } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Blue, trackColor = Selected)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Ring(status.percent, stage != 1)
                     }
                     steps.forEachIndexed { index, name ->
                         val mark = if (index < stage) "✓" else if (index == stage) "●" else "○"
@@ -692,7 +689,9 @@ fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
                     Button(onClick = actions.stop) { Text("Arrêter") }
                 }
                 if (status.state == "done") {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Success() }
                     Text("Enregistré dans : ${status.message}", color = Navy, fontSize = 14.sp)
+                    Button(onClick = actions.files, modifier = Modifier.fillMaxWidth()) { Text("Voir dans Mes fichiers") }
                     Button(onClick = actions.newDownload, modifier = Modifier.fillMaxWidth()) { Text("Nouveau téléchargement") }
                 }
                 if (status.state == "stopped" || status.state == "error") {

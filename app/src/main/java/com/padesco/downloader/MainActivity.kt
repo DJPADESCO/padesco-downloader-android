@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -178,6 +180,7 @@ fun App() {
             model.message = ""
             model.media = null
             model.found = ""
+            model.finished = false
             val began = System.currentTimeMillis()
             if (youtubeId(link) != null) {
                 launch {
@@ -191,8 +194,11 @@ fun App() {
                 model.choice = defaultChoice(result, model.mode == "pro", model.tier)
                 model.picked = result.entries.indices.toSet()
                 model.moreOptions = false
+                model.finished = true
+                delay(700)
                 model.screen = "result"
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 model.message = if (e is IllegalArgumentException) {
                     e.message ?: "Le lien n'est pas valide."
                 } else {
@@ -237,6 +243,15 @@ fun App() {
             model.media?.let { model.choice = defaultChoice(it, value == "pro", model.tier) }
         },
         install = { installUpdate() },
+        files = {
+            model.filter = when (model.lastRequest?.choice?.kind) {
+                "audio" -> "audio"
+                "image" -> "image"
+                "file" -> "file"
+                else -> "video"
+            }
+            model.screen = "library"
+        },
         parts = { value ->
             model.parts = value
             Engine.parts = value
@@ -278,16 +293,19 @@ fun App() {
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            when (model.screen) {
-                "result" -> ResultScreen(model, status, actions)
-                "download" -> ProgressScreen(model, status, actions)
-                "player" -> PlayerScreen(model) { model.screen = "result" }
-                "library" -> LibraryScreen(model)
-                "watch" -> WatchScreen(model) { model.screen = "library" }
-                else -> HomeScreen(model, status, optimized, actions)
+            Crossfade(if (model.analyzing) "analyze" else model.screen, label = "screen") { screen ->
+                when (screen) {
+                    "analyze" -> AnalyzeScreen(model)
+                    "result" -> ResultScreen(model, status, actions)
+                    "download" -> ProgressScreen(model, status, actions)
+                    "player" -> PlayerScreen(model) { model.screen = "result" }
+                    "library" -> LibraryScreen(model)
+                    "watch" -> WatchScreen(model) { model.screen = "library" }
+                    else -> HomeScreen(model, status, optimized, actions)
+                }
             }
         }
-        if (model.screen != "player" && model.screen != "watch") {
+        if (!model.analyzing && model.screen != "player" && model.screen != "watch") {
             NavigationBar(containerColor = NavyLight) {
                 NavigationBarItem(
                     selected = model.screen != "library",
