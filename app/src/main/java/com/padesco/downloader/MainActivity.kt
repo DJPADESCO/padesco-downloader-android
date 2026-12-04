@@ -2,7 +2,6 @@ package com.padesco.downloader
 
 import android.Manifest
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -70,7 +69,12 @@ fun App() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val model = remember { AppModel() }
+    val model = remember {
+        AppModel().apply {
+            tier = Device.tier(context)
+            mode = context.getSharedPreferences("padesco", 0).getString("mode", "simple") ?: "simple"
+        }
+    }
     val status by DownloadState.flow.collectAsState()
     val clip by ClipState.link.collectAsState()
     val power = context.getSystemService(PowerManager::class.java)
@@ -89,6 +93,38 @@ fun App() {
             model.engine = "Le moteur n'a pas pu démarrer : ${e.message}"
         } finally {
             model.engineBusy = false
+        }
+    }
+
+    if (BuildConfig.SELF_UPDATE) {
+        LaunchedEffect(Unit) {
+            model.release = withContext(Dispatchers.IO) {
+                try {
+                    Updater.check()
+                } catch (e: Exception) {
+                    null
+                }
+            }
+        }
+    }
+
+    fun installUpdate() {
+        val release = model.release ?: return
+        scope.launch {
+            model.updatePercent = 0
+            try {
+                val apk = model.apk ?: withContext(Dispatchers.IO) {
+                    Updater.download(context.applicationContext, release) { model.updatePercent = it.toInt() }
+                }
+                model.apk = apk
+                if (!Updater.install(context, apk)) {
+                    model.message = "Autorise PDL à installer, puis touche de nouveau Installer."
+                }
+            } catch (e: Exception) {
+                model.message = "Mise à jour de PDL impossible. Vérifie ta connexion."
+            } finally {
+                model.updatePercent = null
+            }
         }
     }
 
@@ -137,7 +173,7 @@ fun App() {
             try {
                 val result = withContext(Dispatchers.IO) { Engine.analyze(link) }
                 model.media = result
-                model.choice = defaultChoice(result, model.mode == "pro")
+                model.choice = defaultChoice(result, model.mode == "pro", model.tier)
                 model.picked = result.entries.indices.toSet()
                 model.moreOptions = false
                 model.screen = "result"
@@ -174,7 +210,18 @@ fun App() {
 
     val actions = Actions(
         analyze = { analyze() },
-        paste = { clipboard.getText()?.text?.let { model.url = it.trim() } },
+        paste = {
+            clipboard.getText()?.text?.trim()?.let {
+                model.url = it
+                if (model.ready && !model.analyzing && it.startsWith("http")) analyze()
+            }
+        },
+        mode = { value ->
+            model.mode = value
+            context.getSharedPreferences("padesco", 0).edit().putString("mode", value).apply()
+            model.media?.let { model.choice = defaultChoice(it, value == "pro", model.tier) }
+        },
+        install = { installUpdate() },
         download = { download() },
         retry = { (model.lastRequest ?: JobStore.last(context))?.let { startJob(it) } },
         stop = {
@@ -191,13 +238,7 @@ fun App() {
             model.message = ""
             model.screen = "home"
         },
-        openLink = {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(model.url.trim())))
-            } catch (e: Exception) {
-                model.message = "Impossible d'ouvrir le lien."
-            }
-        },
+        play = { model.screen = "player" },
         update = { updateEngine() },
         battery = { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
         resume = { JobStore.last(context)?.let { startJob(it) } },
@@ -207,11 +248,14 @@ fun App() {
         }
     )
 
-    BackHandler(enabled = model.screen != "home") { model.screen = "home" }
+    BackHandler(enabled = model.screen != "home") {
+        model.screen = if (model.screen == "player") "result" else "home"
+    }
 
     when (model.screen) {
         "result" -> ResultScreen(model, status, actions)
         "download" -> ProgressScreen(model, status, actions)
+        "player" -> PlayerScreen(model) { model.screen = "result" }
         else -> HomeScreen(model, status, optimized, actions)
     }
 
@@ -219,13 +263,14 @@ fun App() {
     if (link != null && model.screen == "home" && link != model.url) {
         AlertDialog(
             onDismissRequest = { ClipState.handle(context, link) },
-            title = { Text("Coller le lien copié ?") },
+            title = { Text("Utiliser le lien copié ?") },
             text = { Text(link, maxLines = 3) },
             confirmButton = {
                 TextButton(onClick = {
                     model.url = link
                     ClipState.handle(context, link)
-                }) { Text("Coller") }
+                    if (model.ready && !model.analyzing && status.state != "running") analyze()
+                }) { Text("Analyser") }
             },
             dismissButton = {
                 TextButton(onClick = { ClipState.handle(context, link) }) { Text("Non") }

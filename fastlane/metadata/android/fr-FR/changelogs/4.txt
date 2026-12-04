@@ -1,0 +1,1 @@
+Nouvelle interface, aperçu dans l'application, formats conseillés selon le téléphone.

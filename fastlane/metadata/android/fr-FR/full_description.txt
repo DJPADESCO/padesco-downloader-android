@@ -1,0 +1,5 @@
+PDL télécharge des vidéos, audios, images et fichiers à partir d'un lien, avec aperçu dans l'application et formats conseillés selon le téléphone.
+
+Moteur : yt-dlp et FFmpeg. La mise à jour du moteur se fait uniquement avec ton accord.
+
+Télécharge seulement des contenus que tu as le droit d'enregistrer.

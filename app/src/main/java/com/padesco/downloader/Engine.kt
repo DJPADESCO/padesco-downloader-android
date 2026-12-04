@@ -95,8 +95,26 @@ object Engine {
                 fps = best.optDouble("fps", 0.0).takeIf { it > 0 },
                 codec = best.text("vcodec").substringBefore('.').ifEmpty { null },
                 bitrate = best.optDouble("tbr", 0.0).takeIf { it > 0 },
-                size = size
+                size = size,
+                width = best.optInt("width", 0)
             )
+        }
+        val playable = formats.filter {
+            val protocol = it.text("protocol")
+            (protocol == "https" || protocol == "http") && it.text("ext") == "mp4" &&
+                it.text("vcodec") != "none" && it.text("acodec") != "none" && it.text("url").startsWith("http")
+        }
+        val preview = playable.filter { it.optInt("height", 0) <= 960 }.maxByOrNull { it.optInt("height", 0) }
+            ?: playable.minByOrNull { it.optInt("height", 0) }
+        val headers = HashMap<String, String>()
+        preview?.optJSONObject("http_headers")?.let { source ->
+            source.keys().forEach { key -> headers[key] = source.optString(key) }
+        }
+        preview?.text("cookies")?.takeIf { it.isNotEmpty() }?.let { raw ->
+            val skipped = listOf("domain", "path", "expires", "secure", "httponly", "max-age", "samesite")
+            headers["Cookie"] = raw.split(";").map { it.trim() }
+                .filter { it.contains('=') && it.substringBefore('=').lowercase() !in skipped }
+                .joinToString("; ")
         }
         return Media(
             type = "video",
@@ -109,7 +127,9 @@ object Engine {
             hasAudio = formats.any { it.text("acodec") != "none" },
             audioCodec = bestAudio?.text("acodec")?.ifEmpty { null },
             audioBitrate = bestAudio?.optDouble("abr", 0.0)?.takeIf { it > 0 },
-            audioSize = audioSize.takeIf { it > 0 }
+            audioSize = audioSize.takeIf { it > 0 },
+            preview = preview?.text("url"),
+            previewHeaders = headers
         )
     }
 

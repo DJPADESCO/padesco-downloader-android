@@ -1,0 +1,5 @@
+PDL downloads videos, audio, images and files from a link, with in-app preview and formats suggested for your phone.
+
+Powered by yt-dlp and FFmpeg. The engine is updated only with your consent.
+
+Only download content you are allowed to save.

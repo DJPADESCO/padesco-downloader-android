@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,10 +28,29 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/padesco.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/padesco.jks" >> "$GITHUB_ENV"
           fi
-      - run: gradle --no-daemon assembleDebug
+      - name: Compilation
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_FILE" ]; then
+            gradle --no-daemon assembleGithubRelease
+            cp app/build/outputs/apk/github/release/*.apk PDL.apk
+          else
+            gradle --no-daemon assembleGithubDebug
+            cp app/build/outputs/apk/github/debug/*.apk PDL.apk
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: padesco-downloader-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: PDL
+          path: PDL.apk
+      - name: Publication
+        if: env.KEYSTORE_FILE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Version $VERSION deja publiee"
+          else
+            gh release create "v$VERSION" PDL.apk --title "PDL $VERSION" --notes "PDL $VERSION" --target "$GITHUB_SHA"
+          fi

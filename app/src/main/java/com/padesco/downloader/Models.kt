@@ -5,7 +5,8 @@ data class QualityRow(
     val fps: Double?,
     val codec: String?,
     val bitrate: Double?,
-    val size: Long?
+    val size: Long?,
+    val width: Int = 0
 )
 
 data class Entry(val title: String, val url: String)
@@ -24,7 +25,9 @@ data class Media(
     val audioSize: Long? = null,
     val mime: String = "",
     val size: Long? = null,
-    val entries: List<Entry> = emptyList()
+    val entries: List<Entry> = emptyList(),
+    val preview: String? = null,
+    val previewHeaders: Map<String, String> = emptyMap()
 )
 
 data class Choice(

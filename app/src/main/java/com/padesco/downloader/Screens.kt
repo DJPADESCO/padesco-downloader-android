@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +32,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,6 +86,10 @@ class AppModel {
     var interrupted by mutableStateOf(false)
     var moreOptions by mutableStateOf(false)
     var askUpdate by mutableStateOf(false)
+    var tier by mutableStateOf(Tier("milieu de gamme", 720))
+    var release by mutableStateOf<Release?>(null)
+    var apk by mutableStateOf<java.io.File?>(null)
+    var updatePercent by mutableStateOf<Int?>(null)
 }
 
 class Actions(
@@ -94,7 +101,9 @@ class Actions(
     val back: () -> Unit,
     val showProgress: () -> Unit,
     val newDownload: () -> Unit,
-    val openLink: () -> Unit,
+    val play: () -> Unit,
+    val mode: (String) -> Unit,
+    val install: () -> Unit,
     val update: () -> Unit,
     val battery: () -> Unit,
     val resume: () -> Unit,
@@ -129,24 +138,34 @@ fun initialChoice(media: Media, pro: Boolean): Choice = when (media.type) {
     else -> defaults("video", media, pro)
 }
 
-fun recommendations(media: Media, pro: Boolean): List<Rec> {
+fun recommendations(media: Media, pro: Boolean, tier: Tier): List<Rec> {
     if (media.type == "playlist") {
+        val quality = if (pro) null else tier.height
         return listOf(
-            Rec("Vidéos · " + (if (pro) "original" else "MP4"), "Meilleure qualité de chaque vidéo", Choice("video", null, if (pro) "original" else "mp4"), null),
+            Rec(
+                "Vidéos · " + (if (pro) "original" else "MP4 ${tier.height}p"),
+                if (pro) "Meilleure qualité de chaque vidéo" else "Adapté à ton téléphone",
+                Choice("video", quality, if (pro) "original" else "mp4"),
+                null
+            ),
             Rec("Audios · MP3 192 kbit/s", "Idéal pour la musique", Choice("audio", null, "mp3", "192"), null)
         )
     }
     if (media.type != "video") return emptyList()
     val format = if (pro) "original" else "mp4"
     val label = if (pro) "original" else "MP4"
-    val list = ArrayList<Rec>()
+    fun side(row: QualityRow) = if (row.width > 0) minOf(row.width, row.height) else row.height
+    fun video(row: QualityRow, note: String) =
+        Rec("Vidéo $label · ${side(row)}p", note, Choice("video", row.height, format), row.size)
     val best = media.rows.firstOrNull()
-    if (best != null) {
-        list.add(Rec("Vidéo $label · ${best.height}p", "Meilleure qualité disponible", Choice("video", best.height, format), best.size))
-    }
-    val light = media.rows.firstOrNull { it.height <= 720 && it.height != best?.height }
-    if (light != null) {
-        list.add(Rec("Vidéo $label · ${light.height}p", "Plus léger, idéal pour le téléphone", Choice("video", light.height, format), light.size))
+    val fit = media.rows.firstOrNull { side(it) <= tier.height } ?: media.rows.lastOrNull()
+    val list = ArrayList<Rec>()
+    if (pro && best != null) list.add(video(best, "Meilleure qualité disponible"))
+    if (fit != null && (!pro || fit != best)) list.add(video(fit, "Adapté à ton téléphone (${tier.name})"))
+    if (!pro) {
+        val light = media.rows.firstOrNull { fit != null && side(it) < side(fit) && side(it) <= 480 }
+        if (light != null) list.add(video(light, "Économise ta connexion et ton espace"))
+        if (best != null && best != fit) list.add(video(best, "Meilleure qualité, fichier plus lourd"))
     }
     if (media.hasAudio) {
         list.add(Rec("Audio MP3 · 192 kbit/s", "Musique et podcasts, compatible partout", Choice("audio", null, "mp3", "192"), media.audioSize))
@@ -155,8 +174,8 @@ fun recommendations(media: Media, pro: Boolean): List<Rec> {
     return list
 }
 
-fun defaultChoice(media: Media, pro: Boolean): Choice =
-    recommendations(media, pro).firstOrNull()?.choice ?: initialChoice(media, pro)
+fun defaultChoice(media: Media, pro: Boolean, tier: Tier): Choice =
+    recommendations(media, pro, tier).firstOrNull()?.choice ?: initialChoice(media, pro)
 
 fun stageOf(status: DownloadStatus): Int = when {
     status.state == "done" -> 3
@@ -236,22 +255,25 @@ fun Logo() {
 }
 
 @Composable
-fun Tabs(model: AppModel) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("simple" to "Simple", "pro" to "Pro").forEach { (value, label) ->
-            val selected = model.mode == value
-            Button(
-                onClick = {
-                    model.mode = value
-                    model.media?.let { model.choice = defaultChoice(it, value == "pro") }
-                },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (selected) Blue else Light,
-                    contentColor = if (selected) Color.White else Blue
-                )
-            ) { Text(label) }
-        }
+fun Header(model: AppModel, actions: Actions) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Logo()
+        Spacer(Modifier.weight(1f))
+        val pro = model.mode == "pro"
+        Text("Pro", color = if (pro) Color.White else Sky, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = pro, onCheckedChange = { actions.mode(if (it) "pro" else "simple") })
+    }
+}
+
+@Composable
+fun Panel(content: @Composable () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Light),
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
 }
 
@@ -259,61 +281,25 @@ fun Tabs(model: AppModel) {
 @Composable
 fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, actions: Actions) {
     val running = status.state == "running"
+    val canAnalyze = model.ready && !model.analyzing && !running
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Logo()
-        Text("Colle un lien : vidéo, audio, image ou fichier.", color = Sky)
-
-        if (model.engine.isNotEmpty()) {
-            Text(model.engine, color = Sky, fontSize = 14.sp)
-        }
-        if (model.engineBusy) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Sky, trackColor = NavyLight)
-        }
-
-        if (model.interrupted) {
-            Card(colors = CardDefaults.cardColors(containerColor = Light), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Android a arrêté le téléchargement.", color = Navy, fontWeight = FontWeight.Bold)
-                    if (optimized) {
-                        Text(
-                            "Désactive l'optimisation de la batterie pour PADESCO Downloader pour qu'il continue en arrière-plan.",
-                            color = Navy,
-                            fontSize = 14.sp
-                        )
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (optimized) Button(onClick = actions.battery) { Text("Batterie") }
-                        Button(onClick = actions.resume) { Text("Reprendre") }
-                        TextButton(onClick = actions.ignore) { Text("Ignorer") }
-                    }
-                }
-            }
-        }
-
-        Tabs(model)
-
-        if (model.mode == "pro") {
-            Card(colors = CardDefaults.cardColors(containerColor = Light), modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "Espace réservé aux DJ, vidéastes et graphistes. Les fichiers en haute qualité prennent beaucoup d'espace. Si ce n'est pas ton cas, utilise le mode Simple.",
-                    color = Navy,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
+        Header(model, actions)
+        Spacer(Modifier.height(12.dp))
+        Text("Colle ton lien", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("Vidéo, audio, image ou fichier.", color = Sky)
 
         OutlinedTextField(
             value = model.url,
             onValueChange = { model.url = it },
-            label = { Text("Lien") },
+            placeholder = { Text("https://...", color = Grey) },
             singleLine = true,
+            shape = RoundedCornerShape(18.dp),
             trailingIcon = {
                 if (model.url.isNotEmpty()) {
                     TextButton(onClick = { model.url = "" }) { Text("✕", color = Sky) }
@@ -321,21 +307,62 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             },
             modifier = Modifier.fillMaxWidth()
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = actions.paste, enabled = !running) { Text("Coller") }
-            Button(
-                onClick = actions.analyze,
-                enabled = model.ready && !model.analyzing && !running && model.url.isNotBlank(),
-                modifier = Modifier.weight(1f)
-            ) { Text(if (model.analyzing) "Analyse..." else "Analyser") }
+        Button(
+            onClick = { if (model.url.isBlank()) actions.paste() else actions.analyze() },
+            enabled = canAnalyze,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp)
+        ) {
+            Text(
+                when {
+                    model.analyzing -> "Analyse..."
+                    model.url.isBlank() -> "Coller et analyser"
+                    else -> "Analyser"
+                },
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
 
-        if (model.analyzing) {
-            Text("Analyse du lien...", color = Sky, fontSize = 14.sp)
+        if (model.analyzing || model.engineBusy) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Sky, trackColor = NavyLight)
         }
-        if (model.message.isNotEmpty()) {
-            Text(model.message, color = Alert, fontWeight = FontWeight.Bold)
+        if (model.engine.isNotEmpty()) Text(model.engine, color = Sky, fontSize = 14.sp)
+        if (model.message.isNotEmpty()) Text(model.message, color = Alert, fontWeight = FontWeight.Bold)
+
+        val release = model.release
+        if (release != null) {
+            val percent = model.updatePercent
+            Panel {
+                Text("PDL ${release.version} est disponible", color = Navy, fontWeight = FontWeight.Bold)
+                Button(onClick = actions.install, enabled = percent == null && !running) {
+                    Text(
+                        when {
+                            percent != null -> "Téléchargement $percent %"
+                            model.apk != null -> "Installer"
+                            else -> "Mettre à jour"
+                        }
+                    )
+                }
+            }
+        }
+
+        if (model.interrupted) {
+            Panel {
+                Text("Android a arrêté le téléchargement.", color = Navy, fontWeight = FontWeight.Bold)
+                if (optimized) {
+                    Text(
+                        "Désactive l'optimisation de la batterie pour PDL pour qu'il continue en arrière-plan.",
+                        color = Navy,
+                        fontSize = 14.sp
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (optimized) Button(onClick = actions.battery) { Text("Batterie") }
+                    Button(onClick = actions.resume) { Text("Reprendre") }
+                    TextButton(onClick = actions.ignore) { Text("Ignorer") }
+                }
+            }
         }
 
         if (status.state != "idle") {
@@ -345,22 +372,26 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                 "stopped" -> "Téléchargement arrêté"
                 else -> "Dernier téléchargement échoué"
             }
-            Card(colors = CardDefaults.cardColors(containerColor = Light), modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.padding(14.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            Panel {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(summary, color = Navy, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Button(onClick = actions.showProgress) { Text("Voir") }
                 }
             }
         }
 
+        if (model.mode == "pro") {
+            Text(
+                "Mode Pro : DJ, vidéastes et graphistes. Les fichiers en haute qualité prennent beaucoup d'espace.",
+                color = Sky,
+                fontSize = 13.sp
+            )
+        }
+
         TextButton(onClick = actions.update, enabled = model.ready && !running) {
             Text("Un téléchargement échoue ? Mettre à jour le moteur", color = Sky, fontSize = 13.sp)
         }
-        Text("© 2026 Padesco Digital Studio · Logiciel libre GPL-3.0", color = Sky, fontSize = 12.sp)
+        Text("PDL ${BuildConfig.VERSION_NAME} · © 2026 Padesco Digital Studio · GPL-3.0", color = Sky, fontSize = 12.sp)
     }
 }
 
@@ -481,7 +512,7 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
     val pro = model.mode == "pro"
     val running = status.state == "running"
     val enabled = model.ready && !running && !model.preparing
-    val recs = recommendations(current, pro)
+    val recs = recommendations(current, pro, model.tier)
     val summary = when (current.type) {
         "playlist" -> "${current.platform} · ${current.entries.size} éléments"
         "file" -> "${current.mime} · ${formatSize(current.size)}"
@@ -502,7 +533,7 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
         TextButton(onClick = actions.back) { Text("← Retour", color = Sky) }
 
         if (current.type != "file") {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clickable { actions.openLink() }) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clickable { actions.play() }) {
                 Thumbnail(current.thumbnail, Modifier.fillMaxSize())
                 Box(
                     modifier = Modifier
@@ -514,11 +545,14 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
                 ) { Text("▶", color = Color.White, fontSize = 24.sp) }
             }
         }
+        if (current.type == "file") {
+            TextButton(onClick = actions.play) { Text("▶ Aperçu", color = Sky) }
+        }
         Text(current.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Text(summary, color = Sky, fontSize = 14.sp)
 
         if (recs.isNotEmpty()) {
-            Text("Formats recommandés", color = Color.White, fontWeight = FontWeight.Bold)
+            Text("Choisis ton format", color = Color.White, fontWeight = FontWeight.Bold)
             recs.forEachIndexed { index, rec ->
                 RecCard(rec, rec.choice == model.choice, index == 0, enabled) { model.choice = rec.choice }
             }
