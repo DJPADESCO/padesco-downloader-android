@@ -9,6 +9,9 @@ import java.net.URI
 import java.net.URL
 import java.net.URLDecoder
 import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 object UrlGuard {
     fun isPublic(url: String): Boolean {
@@ -47,17 +50,21 @@ object UrlGuard {
 object Direct {
     private const val AGENT = "Mozilla/5.0"
 
-    private fun open(url: String, method: String, offset: Long = 0): HttpURLConnection {
+    private fun open(url: String, method: String, offset: Long = 0, end: Long = -1): HttpURLConnection {
         var current = url
         repeat(5) {
             if (!UrlGuard.isPublic(current)) throw IOException("adresse non publique")
             val connection = URL(current).openConnection() as HttpURLConnection
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
-            connection.connectTimeout = 15000
-            connection.readTimeout = 30000
+            connection.connectTimeout = if (method == "HEAD") 6000 else 15000
+            connection.readTimeout = if (method == "HEAD") 6000 else 30000
             connection.setRequestProperty("User-Agent", AGENT)
-            if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
+            if (end >= 0) {
+                connection.setRequestProperty("Range", "bytes=$offset-$end")
+            } else if (offset > 0) {
+                connection.setRequestProperty("Range", "bytes=$offset-")
+            }
             val code = connection.responseCode
             if (code in 300..399) {
                 val next = connection.getHeaderField("Location") ?: throw IOException("redirection invalide")
@@ -100,8 +107,78 @@ object Direct {
         }
     }
 
+    private fun splittable(source: String): Long = try {
+        val connection = open(source, "GET", 0, 0)
+        try {
+            if (connection.responseCode == 206) {
+                connection.getHeaderField("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: 0L
+            } else {
+                0L
+            }
+        } finally {
+            connection.disconnect()
+        }
+    } catch (e: Exception) {
+        0L
+    }
+
+    private fun segmented(source: String, folder: File, name: String, total: Long, shouldStop: () -> Boolean, onProgress: (Float) -> Unit): File {
+        val count = 4
+        val size = total / count
+        val pieces = (0 until count).map { File(folder, "$name.$total.$it") }
+        val received = AtomicLong(pieces.sumOf { if (it.exists()) it.length() else 0L })
+        val failure = AtomicReference<Exception?>(null)
+        val threads = (0 until count).map { index ->
+            thread {
+                try {
+                    val start = index * size
+                    val end = if (index == count - 1) total - 1 else start + size - 1
+                    val piece = pieces[index]
+                    val have = if (piece.exists()) piece.length() else 0L
+                    if (start + have <= end) {
+                        val connection = open(source, "GET", start + have, end)
+                        try {
+                            if (connection.responseCode != 206) throw IOException("HTTP " + connection.responseCode)
+                            connection.inputStream.use { input ->
+                                FileOutputStream(piece, true).use { output ->
+                                    val buffer = ByteArray(131072)
+                                    while (failure.get() == null) {
+                                        if (shouldStop()) throw CancellationException("arrêté")
+                                        val read = input.read(buffer)
+                                        if (read < 0) break
+                                        output.write(buffer, 0, read)
+                                        onProgress(received.addAndGet(read.toLong()) * 100f / total)
+                                    }
+                                }
+                            }
+                        } finally {
+                            connection.disconnect()
+                        }
+                    }
+                } catch (e: Exception) {
+                    failure.compareAndSet(null, e)
+                }
+            }
+        }
+        threads.forEach { it.join() }
+        failure.get()?.let { throw it }
+        if (pieces.sumOf { it.length() } != total) throw IOException("téléchargement incomplet")
+        val result = File(folder, "$name.part")
+        FileOutputStream(result).use { output ->
+            pieces.forEach { piece ->
+                piece.inputStream().use { it.copyTo(output, 262144) }
+                piece.delete()
+            }
+        }
+        return result
+    }
+
     fun download(source: String, folder: File, name: String, shouldStop: () -> Boolean, onProgress: (Float) -> Unit): File {
         folder.mkdirs()
+        if (Engine.parts && !File(folder, "$name.part").exists()) {
+            val total = splittable(source)
+            if (total > 4L * 1024 * 1024) return segmented(source, folder, name, total, shouldStop, onProgress)
+        }
         val part = File(folder, "$name.part")
         val offset = if (part.exists()) part.length() else 0L
         val connection = open(source, "GET", offset)

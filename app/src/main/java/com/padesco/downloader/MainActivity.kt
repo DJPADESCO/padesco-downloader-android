@@ -10,7 +10,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -73,6 +78,8 @@ fun App() {
         AppModel().apply {
             tier = Device.tier(context)
             mode = context.getSharedPreferences("padesco", 0).getString("mode", "simple") ?: "simple"
+            parts = context.getSharedPreferences("padesco", 0).getBoolean("parts", true)
+            Engine.parts = parts
         }
     }
     val status by DownloadState.flow.collectAsState()
@@ -170,8 +177,16 @@ fun App() {
             model.analyzing = true
             model.message = ""
             model.media = null
+            model.found = ""
+            val began = System.currentTimeMillis()
+            if (youtubeId(link) != null) {
+                launch {
+                    model.found = withContext(Dispatchers.IO) { Tube.title(link) } ?: ""
+                }
+            }
             try {
                 val result = withContext(Dispatchers.IO) { Engine.analyze(link) }
+                model.seconds = (System.currentTimeMillis() - began) / 1000.0
                 model.media = result
                 model.choice = defaultChoice(result, model.mode == "pro", model.tier)
                 model.picked = result.entries.indices.toSet()
@@ -222,6 +237,11 @@ fun App() {
             model.media?.let { model.choice = defaultChoice(it, value == "pro", model.tier) }
         },
         install = { installUpdate() },
+        parts = { value ->
+            model.parts = value
+            Engine.parts = value
+            context.getSharedPreferences("padesco", 0).edit().putBoolean("parts", value).apply()
+        },
         download = { download() },
         retry = { (model.lastRequest ?: JobStore.last(context))?.let { startJob(it) } },
         stop = {
@@ -249,14 +269,40 @@ fun App() {
     )
 
     BackHandler(enabled = model.screen != "home") {
-        model.screen = if (model.screen == "player") "result" else "home"
+        model.screen = when (model.screen) {
+            "player" -> "result"
+            "watch" -> "library"
+            else -> "home"
+        }
     }
 
-    when (model.screen) {
-        "result" -> ResultScreen(model, status, actions)
-        "download" -> ProgressScreen(model, status, actions)
-        "player" -> PlayerScreen(model) { model.screen = "result" }
-        else -> HomeScreen(model, status, optimized, actions)
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            when (model.screen) {
+                "result" -> ResultScreen(model, status, actions)
+                "download" -> ProgressScreen(model, status, actions)
+                "player" -> PlayerScreen(model) { model.screen = "result" }
+                "library" -> LibraryScreen(model)
+                "watch" -> WatchScreen(model) { model.screen = "library" }
+                else -> HomeScreen(model, status, optimized, actions)
+            }
+        }
+        if (model.screen != "player" && model.screen != "watch") {
+            NavigationBar(containerColor = NavyLight) {
+                NavigationBarItem(
+                    selected = model.screen != "library",
+                    onClick = { model.screen = "home" },
+                    icon = { Text("↓", fontSize = 20.sp) },
+                    label = { Text("Télécharger") }
+                )
+                NavigationBarItem(
+                    selected = model.screen == "library",
+                    onClick = { model.screen = "library" },
+                    icon = { Text("▶", fontSize = 18.sp) },
+                    label = { Text("Mes fichiers") }
+                )
+            }
+        }
     }
 
     val link = clip
@@ -302,7 +348,7 @@ fun App() {
                 model.pendingRequest = null
             },
             title = { Text("Attention") },
-            text = { androidx.compose.foundation.layout.Column { list.forEach { Text(it) } } },
+            text = { Column { list.forEach { Text(it) } } },
             confirmButton = {
                 TextButton(onClick = {
                     val request = model.pendingRequest

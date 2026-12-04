@@ -3,6 +3,7 @@ package com.padesco.downloader
 import android.content.Context
 import android.os.Environment
 import android.os.StatFs
+import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -15,6 +16,16 @@ private fun fileSize(item: JSONObject): Long? =
     item.optLong("filesize", 0).takeIf { it > 0 } ?: item.optLong("filesize_approx", 0).takeIf { it > 0 }
 
 object Engine {
+    @Volatile
+    var parts = true
+
+    private var cacheFolder: File? = null
+    private val recent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Media>>()
+    private const val FRESH = 20L * 60L * 1000L
+
+    private fun infoFile(url: String): File? =
+        cacheFolder?.let { File(it, "info_" + Integer.toHexString(url.hashCode()) + ".json") }
+
     data class Prepared(val warnings: List<String>, val error: String?)
 
     @Volatile
@@ -26,6 +37,8 @@ object Engine {
         val app = context.applicationContext
         YoutubeDL.getInstance().init(app)
         FFmpeg.getInstance().init(app)
+        Aria2c.getInstance().init(app)
+        cacheFolder = app.cacheDir
         ready = true
     }
 
@@ -46,14 +59,38 @@ object Engine {
         val scheme = url.substringBefore(":", "").lowercase()
         if (scheme != "http" && scheme != "https") throw IllegalArgumentException("Le lien n'est pas valide.")
         if (!UrlGuard.isPublic(url)) throw IllegalArgumentException("Lien inaccessible ou non autorisé.")
-        Direct.probe(url)?.let { return it }
+        recent[url]?.let { (time, media) ->
+            if (System.currentTimeMillis() - time < FRESH) return media
+        }
+        val id = if (url.contains("list=")) null else youtubeId(url)
+        val found = if (id != null) {
+            Tube.analyze(id) ?: extract(url)
+        } else {
+            (if (isPlatform(url)) null else Direct.probe(url)) ?: extract(url)
+        }
+        recent[url] = System.currentTimeMillis() to found
+        return found
+    }
+
+    private fun isPlatform(url: String): Boolean {
+        val host = android.net.Uri.parse(url).host?.lowercase() ?: return false
+        return listOf("youtube.com", "youtu.be", "tiktok.com", "facebook.com", "fb.watch", "instagram.com", "twitter.com", "x.com", "dailymotion.com", "vimeo.com", "soundcloud.com")
+            .any { host == it || host.endsWith(".$it") }
+    }
+
+    private fun extract(url: String): Media {
+        val context = cacheFolder
+        if (context == null) throw IllegalArgumentException("Le moteur n'est pas encore prêt, réessaie.")
         val request = YoutubeDLRequest(url)
         request.addOption("--dump-single-json")
         request.addOption("--flat-playlist")
         request.addOption("--no-warnings")
         request.addOption("--socket-timeout", "20")
         val response = YoutubeDL.getInstance().execute(request)
-        return parse(JSONObject(response.out.trim()))
+        val text = response.out.trim()
+        val media = parse(JSONObject(text))
+        if (media.type == "video") infoFile(url)?.writeText(text)
+        return media
     }
 
     private fun parse(json: JSONObject): Media {
@@ -206,8 +243,33 @@ object Engine {
 
     fun downloadItem(url: String, choice: Choice, folder: File, processId: String, onProgress: (Float, String) -> Unit): File {
         folder.mkdirs()
-        val request = YoutubeDLRequest(url)
+        val saved = infoFile(url)?.takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() < FRESH }
+        try {
+            run(url, saved, parts, choice, folder, processId, onProgress)
+        } catch (e: Exception) {
+            if (e.javaClass.simpleName == "CanceledException" || (saved == null && !parts)) throw e
+            saved?.delete()
+            folder.listFiles()?.forEach { it.delete() }
+            run(url, null, false, choice, folder, processId, onProgress)
+        }
+        val done = folder.listFiles()
+            ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.endsWith(".aria2") && !it.name.contains(".temp.") }
+            ?.maxByOrNull { it.length() }
+        return done ?: throw IllegalStateException("fichier final introuvable")
+    }
+
+    private fun run(url: String, saved: File?, split: Boolean, choice: Choice, folder: File, processId: String, onProgress: (Float, String) -> Unit) {
+        val request = if (saved != null) {
+            YoutubeDLRequest(emptyList<String>()).apply { addOption("--load-info-json", saved.absolutePath) }
+        } else {
+            YoutubeDLRequest(url)
+        }
         configure(request, choice, folder)
+        if (split) {
+            request.addOption("--concurrent-fragments", "4")
+            request.addOption("--downloader", "libaria2c.so")
+            request.addOption("--external-downloader-args", "aria2c:\"-x 8 -s 8 -k 1M\"")
+        }
         YoutubeDL.getInstance().execute(
             request = request,
             processId = processId,
@@ -218,9 +280,5 @@ object Engine {
                 onProgress(progress, if (processing) "Traitement du fichier..." else "")
             }
         )
-        val done = folder.listFiles()
-            ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.contains(".temp.") }
-            ?.maxByOrNull { it.length() }
-        return done ?: throw IllegalStateException("fichier final introuvable")
     }
 }

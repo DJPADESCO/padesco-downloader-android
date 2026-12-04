@@ -90,6 +90,13 @@ class AppModel {
     var release by mutableStateOf<Release?>(null)
     var apk by mutableStateOf<java.io.File?>(null)
     var updatePercent by mutableStateOf<Int?>(null)
+    var files by mutableStateOf<List<Item>>(emptyList())
+    var filter by mutableStateOf("video")
+    var playing by mutableStateOf<List<Item>>(emptyList())
+    var start by mutableStateOf(0)
+    var parts by mutableStateOf(true)
+    var found by mutableStateOf("")
+    var seconds by mutableStateOf(0.0)
 }
 
 class Actions(
@@ -104,6 +111,7 @@ class Actions(
     val play: () -> Unit,
     val mode: (String) -> Unit,
     val install: () -> Unit,
+    val parts: (Boolean) -> Unit,
     val update: () -> Unit,
     val battery: () -> Unit,
     val resume: () -> Unit,
@@ -327,7 +335,12 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         if (model.analyzing || model.engineBusy) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Sky, trackColor = NavyLight)
         }
+        if (model.analyzing && model.found.isNotEmpty()) Text(model.found, color = Color.White)
         if (model.engine.isNotEmpty()) Text(model.engine, color = Sky, fontSize = 14.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Téléchargement en plusieurs parties", color = Sky, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Switch(checked = model.parts, onCheckedChange = actions.parts, enabled = !running)
+        }
         if (model.message.isNotEmpty()) Text(model.message, color = Alert, fontWeight = FontWeight.Bold)
 
         val release = model.release
@@ -550,6 +563,7 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
         }
         Text(current.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Text(summary, color = Sky, fontSize = 14.sp)
+        Text("Analysé en %.1f s".format(model.seconds), color = Sky, fontSize = 12.sp)
 
         if (recs.isNotEmpty()) {
             Text("Choisis ton format", color = Color.White, fontWeight = FontWeight.Bold)

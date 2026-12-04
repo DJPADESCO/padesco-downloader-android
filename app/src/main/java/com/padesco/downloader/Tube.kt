@@ -1,0 +1,112 @@
+package com.padesco.downloader
+
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONObject
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request
+import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import org.schabi.newpipe.extractor.stream.StreamInfo
+
+private object Web : Downloader() {
+    private const val AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+
+    override fun execute(request: Request): Response {
+        val connection = URL(request.url()).openConnection() as HttpURLConnection
+        connection.connectTimeout = 10000
+        connection.readTimeout = 15000
+        connection.requestMethod = request.httpMethod()
+        connection.setRequestProperty("User-Agent", AGENT)
+        request.headers().forEach { (name, values) ->
+            connection.setRequestProperty(name, values.joinToString("; "))
+        }
+        request.dataToSend()?.let { data ->
+            connection.doOutput = true
+            connection.outputStream.use { it.write(data) }
+        }
+        val code = connection.responseCode
+        val stream = if (code >= 400) connection.errorStream else connection.inputStream
+        val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+        val headers = HashMap<String, List<String>>()
+        connection.headerFields.forEach { (name, values) ->
+            if (name != null) headers[name.lowercase()] = values
+        }
+        return Response(code, connection.responseMessage ?: "", headers, body, connection.url.toString())
+    }
+}
+
+object Tube {
+    @Volatile
+    private var ready = false
+
+    @Synchronized
+    private fun init() {
+        if (ready) return
+        NewPipe.init(Web)
+        ready = true
+    }
+
+    fun title(url: String): String? = try {
+        val address = "https://www.youtube.com/oembed?format=json&url=" + URLEncoder.encode(url, "UTF-8")
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.connectTimeout = 4000
+        connection.readTimeout = 4000
+        JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getString("title")
+    } catch (e: Exception) {
+        null
+    }
+
+    fun analyze(id: String): Media? = try {
+        init()
+        val info = StreamInfo.getInfo("https://www.youtube.com/watch?v=$id")
+        val seconds = info.duration
+        val audios = info.audioStreams
+        val bestAudio = audios.maxByOrNull { it.averageBitrate }
+        val audioRate = bestAudio?.averageBitrate?.takeIf { it > 0 } ?: 128
+        val audioSize = audioRate * 125L * seconds
+        val videos = info.videoOnlyStreams + info.videoStreams
+        val rows = videos.filter { it.height > 0 }
+            .groupBy { it.height }
+            .toSortedMap(reverseOrder())
+            .map { (height, list) ->
+                val best = list.maxByOrNull { it.bitrate }
+                val bits = best?.bitrate?.takeIf { it > 0 }
+                QualityRow(
+                    height = height,
+                    fps = best?.fps?.takeIf { it > 0 }?.toDouble(),
+                    codec = best?.codec?.substringBefore('.')?.ifEmpty { null },
+                    bitrate = bits?.let { it / 1000.0 },
+                    size = bits?.let { it / 8L * seconds + audioSize },
+                    width = best?.width ?: 0
+                )
+            }
+        val preview = info.videoStreams
+            .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+            .maxByOrNull { it.height }
+        if (rows.isEmpty()) {
+            null
+        } else {
+            Media(
+                type = "video",
+                title = info.name,
+                platform = "Youtube",
+                thumbnail = info.thumbnails.maxByOrNull { it.height }?.url,
+                duration = seconds.toDouble().takeIf { it > 0 },
+                qualities = rows.map { it.height },
+                rows = rows,
+                hasAudio = audios.isNotEmpty() || info.videoStreams.isNotEmpty(),
+                audioCodec = bestAudio?.codec,
+                audioBitrate = audioRate.toDouble(),
+                audioSize = audioSize.takeIf { it > 0 },
+                preview = preview?.content
+            )
+        }
+    } catch (e: Exception) {
+        null
+    } catch (e: LinkageError) {
+        null
+    }
+}
