@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) needed.add(Manifest.permission.POST_NOTIFICATIONS)
         if (needed.isNotEmpty()) permissions.launch(needed.toTypedArray())
         DownloadState.open.value = intent?.getStringExtra("open")
+        if (savedInstanceState == null) receive(intent)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -69,6 +70,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         DownloadState.open.value = intent.getStringExtra("open")
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        Bonus.link(intent.getStringExtra(Intent.EXTRA_TEXT))?.let { DownloadState.shared.value = it }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -90,6 +97,7 @@ fun App() {
             Engine.parts = parts
             voice = context.getSharedPreferences("padesco", 0).getBoolean("voice", true)
             Voice.enabled = voice
+            recents = Bonus.recents(context)
         }
     }
     val status by DownloadState.flow.collectAsState()
@@ -162,6 +170,10 @@ fun App() {
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (Bonus.firstRun(context)) Voice.say(context, "bienvenue")
+    }
+
     fun startJob(request: JobRequest) {
         model.lastRequest = request
         model.interrupted = false
@@ -189,8 +201,18 @@ fun App() {
                 model.message = prepared.error
                 return@launch
             }
-            if (prepared.warnings.isNotEmpty()) {
-                model.warnings = prepared.warnings
+            val size = when {
+                request.media.type == "file" -> request.media.size ?: 0L
+                request.choice.kind == "audio" -> request.media.audioSize ?: 0L
+                else -> request.media.rows.firstOrNull { it.height == request.choice.quality }?.size ?: 0L
+            }
+            val warnings = if (Bonus.metered(context) && size > 50L * 1024 * 1024) {
+                prepared.warnings + "Tu utilises tes données mobiles : environ ${formatSize(size)}."
+            } else {
+                prepared.warnings
+            }
+            if (warnings.isNotEmpty()) {
+                model.warnings = warnings
                 model.pendingRequest = request
                 return@launch
             }
@@ -221,7 +243,9 @@ fun App() {
                 model.picked = result.entries.indices.toSet()
                 model.moreOptions = false
                 model.finished = true
-                Voice.say(context, "analyse")
+                Voice.say(context, Bonus.advice(result, model.tier, model.mode == "pro"))
+                Bonus.remember(context, link, result.title)
+                model.recents = Bonus.recents(context)
                 delay(700)
                 model.screen = "result"
             } catch (e: Exception) {
@@ -256,6 +280,17 @@ fun App() {
         }
     }
 
+    val shared by DownloadState.shared.collectAsState()
+    LaunchedEffect(shared, model.ready) {
+        val link = shared
+        if (link != null && model.ready && !model.analyzing) {
+            DownloadState.shared.value = null
+            model.url = link
+            model.screen = "home"
+            analyze()
+        }
+    }
+
     val actions = Actions(
         analyze = { analyze() },
         paste = {
@@ -270,6 +305,15 @@ fun App() {
             model.media?.let { model.choice = defaultChoice(it, value == "pro", model.tier) }
         },
         install = { installUpdate() },
+        recent = { link ->
+            model.url = link
+            if (model.ready && !model.analyzing && DownloadState.flow.value.state != "running") analyze()
+        },
+        clearRecents = {
+            Bonus.clear(context)
+            model.recents = emptyList()
+        },
+        shareApp = { Bonus.shareApp(context) },
         voice = { value ->
             model.voice = value
             Voice.enabled = value

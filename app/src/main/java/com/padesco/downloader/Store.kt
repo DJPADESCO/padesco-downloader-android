@@ -15,6 +15,8 @@ object DownloadState {
     var title = "PDL"
 
     val open = MutableStateFlow<String?>(null)
+
+    val shared = MutableStateFlow<String?>(null)
 }
 
 object JobStore {

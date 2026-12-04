@@ -36,6 +36,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -101,6 +103,7 @@ class AppModel {
     var seconds by mutableStateOf(0.0)
     var finished by mutableStateOf(false)
     var voice by mutableStateOf(true)
+    var recents by mutableStateOf<List<Recent>>(emptyList())
 }
 
 class Actions(
@@ -116,6 +119,9 @@ class Actions(
     val mode: (String) -> Unit,
     val install: () -> Unit,
     val files: () -> Unit,
+    val recent: (String) -> Unit,
+    val clearRecents: () -> Unit,
+    val shareApp: () -> Unit,
     val voice: (Boolean) -> Unit,
     val notifications: () -> Unit,
     val parts: (Boolean) -> Unit,
@@ -422,6 +428,24 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             )
         }
 
+        if (model.recents.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Récents", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = actions.clearRecents) { Text("Effacer", color = Sky) }
+            }
+            model.recents.forEach { item ->
+                Text(
+                    "${siteName(item.url)} · ${item.title}",
+                    color = Sky,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth().clickable { actions.recent(item.url) }.padding(vertical = 6.dp)
+                )
+            }
+        }
+        val stats = Bonus.stats(LocalContext.current)
+        if (stats.isNotEmpty()) Text(stats, color = Sky, fontSize = 13.sp)
+        TextButton(onClick = actions.shareApp) { Text("Partager PDL avec un ami", color = Color.White) }
+
         TextButton(onClick = actions.update, enabled = model.ready && !running) {
             Text("Un téléchargement échoue ? Mettre à jour le moteur", color = Sky, fontSize = 13.sp)
         }
@@ -547,6 +571,15 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
     val running = status.state == "running"
     val enabled = model.ready && !running && !model.preparing
     val recs = recommendations(current, pro, model.tier)
+    val context = LocalContext.current
+    val first = remember(current) { model.choice }
+    var changed by remember(current) { mutableStateOf(false) }
+    LaunchedEffect(model.choice) {
+        if (changed || model.choice != first) {
+            changed = true
+            Voice.say(context, Bonus.spoken(current, model.choice))
+        }
+    }
     val summary = when (current.type) {
         "playlist" -> "${current.platform} · ${current.entries.size} éléments"
         "file" -> "${current.mime} · ${formatSize(current.size)}"

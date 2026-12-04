@@ -55,6 +55,7 @@ object Saver {
             source.copyTo(target)
             MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(mime), null)
         }
+        Bonus.count(context, source.length())
         return "$relative/$displayName"
     }
 }

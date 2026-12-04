@@ -7,6 +7,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,6 +91,9 @@ fun LibraryScreen(model: AppModel) {
     var deleting by remember { mutableStateOf<Item?>(null) }
     var name by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var order by remember { mutableStateOf("recent") }
+    var favorites by remember { mutableStateOf(Bonus.favorites(context)) }
 
     fun reload() {
         scope.launch {
@@ -104,13 +109,33 @@ fun LibraryScreen(model: AppModel) {
 
     LaunchedEffect(Unit) { reload() }
 
-    val shown = model.files.filter { it.kind == model.filter }
+    val matching = model.files.filter {
+        (if (model.filter == "favorite") it.uri.toString() in favorites else it.kind == model.filter) &&
+            it.name.contains(query.trim(), ignoreCase = true)
+    }
+    val shown = when (order) {
+        "size" -> matching.sortedByDescending { it.size }
+        "name" -> matching.sortedBy { it.name.lowercase() }
+        else -> matching
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Mes fichiers", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("video" to "Vidéos", "audio" to "Musique", "image" to "Images", "file" to "Autres").forEach { (value, label) ->
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("video" to "Vidéos", "audio" to "Musique", "image" to "Images", "file" to "Autres", "favorite" to "★").forEach { (value, label) ->
                 FilterChip(selected = model.filter == value, onClick = { model.filter = value }, label = { Text(label) })
+            }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Rechercher", color = Sky) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("recent" to "Récents", "size" to "Taille", "name" to "Nom").forEach { (value, label) ->
+                FilterChip(selected = order == value, onClick = { order = value }, label = { Text(label) })
             }
         }
         if (notice.isNotEmpty()) Text(notice, color = Alert)
@@ -135,6 +160,9 @@ fun LibraryScreen(model: AppModel) {
                         Text(item.name, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(formatSize(item.size), color = Sky, fontSize = 12.sp)
                     }
+                    TextButton(onClick = { favorites = Bonus.toggle(context, item.uri.toString()) }) {
+                        Text(if (item.uri.toString() in favorites) "★" else "☆", color = Sky, fontSize = 20.sp)
+                    }
                     TextButton(onClick = { menu = item }) { Text("⋮", color = Sky, fontSize = 22.sp) }
                 }
             }
@@ -151,6 +179,10 @@ fun LibraryScreen(model: AppModel) {
                         menu = null
                         if (!Library.share(context, item)) notice = "Envoi impossible."
                     }) { Text("Envoyer") }
+                    TextButton(onClick = {
+                        menu = null
+                        if (!Bonus.whatsapp(context, item.uri, item.mime)) notice = "WhatsApp n'est pas disponible."
+                    }) { Text("Envoyer sur WhatsApp") }
                     TextButton(onClick = {
                         menu = null
                         if (!Library.edit(context, item)) notice = "Aucun éditeur disponible."
@@ -210,6 +242,8 @@ fun WatchScreen(model: AppModel, onBack: () -> Unit) {
     val list = model.playing
     val pager = rememberPagerState(initialPage = model.start.coerceAtLeast(0)) { list.size }
 
+    val scope = rememberCoroutineScope()
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             val item = list[page]
@@ -217,7 +251,11 @@ fun WatchScreen(model: AppModel, onBack: () -> Unit) {
                 if (item.kind == "image") {
                     Preview(item, 1440, ContentScale.Fit, Modifier.fillMaxSize())
                 } else if (pager.settledPage == page) {
-                    NativeVideo(item.uri.toString(), emptyMap()) {}
+                    NativeVideo(
+                        item.uri.toString(),
+                        emptyMap(),
+                        onDone = { if (page + 1 < list.size) scope.launch { pager.animateScrollToPage(page + 1) } }
+                    ) {}
                 }
                 Column(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0x99000000)).padding(12.dp)
@@ -225,9 +263,10 @@ fun WatchScreen(model: AppModel, onBack: () -> Unit) {
                     Text(item.name, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Row {
                         TextButton(onClick = { Library.share(context, item) }) { Text("Envoyer", color = Sky) }
+                        TextButton(onClick = { Bonus.whatsapp(context, item.uri, item.mime) }) { Text("WhatsApp", color = Sky) }
                         TextButton(onClick = { Library.edit(context, item) }) { Text("Modifier", color = Sky) }
                         if (list.size > 1) {
-                            Text("  Glisse pour le suivant", color = Color.White, fontSize = 12.sp)
+                            Text("  Glisse ↑", color = Color.White, fontSize = 12.sp)
                         }
                     }
                 }

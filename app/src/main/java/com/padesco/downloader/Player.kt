@@ -79,7 +79,7 @@ fun PlayerScreen(model: AppModel, onBack: () -> Unit) {
 }
 
 @Composable
-fun NativeVideo(url: String, headers: Map<String, String>, onError: () -> Unit) {
+fun NativeVideo(url: String, headers: Map<String, String>, onDone: () -> Unit = {}, onError: () -> Unit) {
     AndroidView(
         factory = { context ->
             FrameLayout(context).apply {
@@ -89,6 +89,7 @@ fun NativeVideo(url: String, headers: Map<String, String>, onError: () -> Unit) 
                 video.setMediaController(controller)
                 video.setVideoURI(Uri.parse(url), headers)
                 video.setOnPreparedListener { video.start() }
+                video.setOnCompletionListener { onDone() }
                 video.setOnErrorListener { _, _, _ ->
                     onError()
                     true
