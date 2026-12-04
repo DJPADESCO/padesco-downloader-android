@@ -82,20 +82,8 @@ fun App() {
         model.engine = "Préparation du moteur..."
         try {
             withContext(Dispatchers.IO) { Engine.ensureInit(context) }
-            if (Engine.updateDue(context)) {
-                model.engine = "Mise à jour du moteur..."
-                val updated = withContext(Dispatchers.IO) {
-                    try {
-                        Engine.update(context, false)
-                        true
-                    } catch (e: Exception) {
-                        false
-                    }
-                }
-                model.engine = if (updated) "" else "Mise à jour du moteur impossible. Vérifie ta connexion."
-            } else {
-                model.engine = ""
-            }
+            model.engine = ""
+            model.askUpdate = Engine.updateDue(context)
             model.ready = true
         } catch (e: Exception) {
             model.engine = "Le moteur n'a pas pu démarrer : ${e.message}"
@@ -165,14 +153,14 @@ fun App() {
         }
     }
 
-    fun updateEngine() {
+    fun updateEngine(nightly: Boolean = true) {
         scope.launch {
             model.ready = false
             model.engineBusy = true
             model.engine = "Mise à jour du moteur..."
             val ok = withContext(Dispatchers.IO) {
                 try {
-                    Engine.update(context, true)
+                    Engine.update(context, nightly)
                     true
                 } catch (e: Exception) {
                     false
@@ -188,7 +176,7 @@ fun App() {
         analyze = { analyze() },
         paste = { clipboard.getText()?.text?.let { model.url = it.trim() } },
         download = { download() },
-        retry = { model.lastRequest?.let { startJob(it) } },
+        retry = { (model.lastRequest ?: JobStore.last(context))?.let { startJob(it) } },
         stop = {
             context.startService(
                 Intent(context, DownloadService::class.java).setAction(DownloadService.ACTION_STOP)
@@ -241,6 +229,23 @@ fun App() {
             },
             dismissButton = {
                 TextButton(onClick = { ClipState.handle(context, link) }) { Text("Non") }
+            }
+        )
+    }
+
+    if (model.askUpdate && model.screen == "home" && status.state != "running") {
+        AlertDialog(
+            onDismissRequest = { model.askUpdate = false },
+            title = { Text("Mettre à jour le moteur ?") },
+            text = { Text("PDL peut télécharger la dernière version de yt-dlp. Cela utilise ta connexion.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    model.askUpdate = false
+                    updateEngine(false)
+                }) { Text("Mettre à jour") }
+            },
+            dismissButton = {
+                TextButton(onClick = { model.askUpdate = false }) { Text("Plus tard") }
             }
         )
     }

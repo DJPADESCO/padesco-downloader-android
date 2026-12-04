@@ -4,3 +4,5 @@ build/
 local.properties
 *.apk
 *.bak-*
+*.jks
+*.keystore

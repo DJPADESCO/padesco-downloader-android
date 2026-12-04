@@ -44,10 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.net.HttpURLConnection
@@ -62,7 +60,7 @@ internal val Sky = Color(0xFF8FB3FF)
 internal val Light = Color(0xFFF3F6FD)
 internal val Grey = Color(0xFF5A6788)
 internal val Alert = Color(0xFFFF9C9C)
-internal val Orange = Color(0xFFFF7A1A)
+internal val Orange = Color(0xFFFFAC2E)
 internal val Danger = Color(0xFFC62828)
 internal val Selected = Color(0xFFE3EBFF)
 
@@ -84,6 +82,7 @@ class AppModel {
     var lastRequest by mutableStateOf<JobRequest?>(null)
     var interrupted by mutableStateOf(false)
     var moreOptions by mutableStateOf(false)
+    var askUpdate by mutableStateOf(false)
 }
 
 class Actions(
@@ -230,16 +229,10 @@ fun Thumbnail(url: String?, modifier: Modifier) {
 
 @Composable
 fun Logo() {
-    Text(
-        buildAnnotatedString {
-            append("P")
-            withStyle(SpanStyle(color = Orange)) { append(".") }
-        },
-        color = Color.White,
-        fontSize = 40.sp,
-        fontWeight = FontWeight.Bold
-    )
-    Text("PADESCO Downloader", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(52.dp))
+        Text("PDL", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    }
 }
 
 @Composable
@@ -367,7 +360,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         TextButton(onClick = actions.update, enabled = model.ready && !running) {
             Text("Un téléchargement échoue ? Mettre à jour le moteur", color = Sky, fontSize = 13.sp)
         }
-        Text("© 2026 Padesco Digital Studio · Tous droits réservés", color = Sky, fontSize = 12.sp)
+        Text("© 2026 Padesco Digital Studio · Logiciel libre GPL-3.0", color = Sky, fontSize = 12.sp)
     }
 }
 
@@ -379,7 +372,7 @@ fun RecCard(rec: Rec, selected: Boolean, recommended: Boolean, enabled: Boolean,
         modifier = Modifier.fillMaxWidth().clickable(enabled = enabled) { onClick() }
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (recommended) Text("RECOMMANDÉ", color = Orange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (recommended) Text("RECOMMANDÉ", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(rec.title, color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(rec.note, color = Grey, fontSize = 13.sp)
             if (rec.size != null) Text("Taille estimée : ${formatSize(rec.size)}", color = Grey, fontSize = 13.sp)

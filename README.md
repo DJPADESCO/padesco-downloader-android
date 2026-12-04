@@ -6,6 +6,6 @@ Fonctions : onglets Simple et Pro, playlists, téléchargement en arrière-plan 
 
 État : version de test. Compile avec GitHub Actions : l'APK se récupère dans l'onglet Actions.
 
-La version Termux est dans le dépôt padesco-downloader (licence MIT).
+La version Termux est dans le dépôt padesco-downloader.
 
-Licence GPL-3.0.
+Copyright (c) 2026 DJ PADESCO (Padesco Digital Studio). Licence GPL-3.0.

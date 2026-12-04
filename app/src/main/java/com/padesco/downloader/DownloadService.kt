@@ -105,7 +105,7 @@ class DownloadService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("PADESCO Downloader")
+            .setContentTitle("PDL")
             .setContentText(text)
             .setContentIntent(openIntent())
             .setOngoing(true)

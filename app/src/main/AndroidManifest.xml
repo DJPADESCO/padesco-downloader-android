@@ -11,7 +11,8 @@
         android:maxSdkVersion="28" />
 
     <application
-        android:label="PADESCO Downloader"
+        android:label="PDL"
+        android:icon="@drawable/ic_launcher"
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:usesCleartextTraffic="true"
