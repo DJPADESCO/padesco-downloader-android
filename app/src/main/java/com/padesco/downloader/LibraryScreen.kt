@@ -1,5 +1,10 @@
 package com.padesco.downloader
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Size
@@ -107,11 +112,17 @@ fun LibraryScreen(model: AppModel) {
     var searching by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
 
+    val needed = if (Build.VERSION.SDK_INT >= 33) {
+        arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
+    } else {
+        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
     fun reload() {
         scope.launch {
             model.files = withContext(Dispatchers.IO) {
                 try {
-                    Library.load(context)
+                    Library.load(context, model.phone)
                 } catch (e: Exception) {
                     emptyList()
                 }
@@ -119,7 +130,17 @@ fun LibraryScreen(model: AppModel) {
         }
     }
 
-    LaunchedEffect(Unit) { reload() }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) {
+            model.phone = true
+            model.filter = "all"
+            notice = ""
+        } else {
+            notice = "Sans ton autorisation, PDL ne peut pas voir les fichiers du téléphone."
+        }
+    }
+
+    LaunchedEffect(model.phone) { reload() }
 
     val matching = model.files.filter {
         if (searching) {
@@ -177,6 +198,21 @@ fun LibraryScreen(model: AppModel) {
                 }
                 Round(Ic.search, "Rechercher") { searching = true }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = !model.phone, onClick = { model.phone = false }, label = { Text("Téléchargés avec PDL") })
+                FilterChip(
+                    selected = model.phone,
+                    onClick = {
+                        if (needed.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+                            model.phone = true
+                            model.filter = "all"
+                        } else {
+                            ask.launch(needed)
+                        }
+                    },
+                    label = { Text("Tout le téléphone") }
+                )
+            }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("all" to "Tout", "video" to "Vidéos", "audio" to "Musique", "favorite" to "Favoris", "image" to "Images", "file" to "Autres").forEach { (value, label) ->
                     FilterChip(selected = model.filter == value, onClick = { model.filter = value }, label = { Text(label) })
@@ -201,10 +237,14 @@ fun LibraryScreen(model: AppModel) {
                     Modifier.fillMaxWidth().clickable {
                         if (item.kind == "file") {
                             if (!Library.show(context, item)) notice = "Aucune application pour ouvrir ce fichier."
+                        } else if (item.kind == "image") {
+                            val photos = shown.filter { it.kind == "image" }
+                            model.playing = photos
+                            model.start = photos.indexOf(item)
+                            model.screen = "photo"
                         } else {
-                            val playable = shown.filter { it.kind != "file" }
-                            model.playing = playable
-                            model.start = playable.indexOf(item)
+                            val playable = shown.filter { it.kind == item.kind }
+                            Playback.open(context, playable, playable.indexOf(item))
                             model.screen = "watch"
                         }
                     },
@@ -213,7 +253,7 @@ fun LibraryScreen(model: AppModel) {
                 ) {
                     Preview(item, 256, ContentScale.Crop, Modifier.size(60.dp).clip(RoundedCornerShape(14.dp)))
                     Column(Modifier.weight(1f)) {
-                        Text(item.name, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(cleanName(item.name), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(formatSize(item.size), color = Sky, fontSize = 12.sp)
                     }
                     val favorite = item.uri.toString() in favorites
@@ -233,7 +273,7 @@ fun LibraryScreen(model: AppModel) {
     menu?.let { item ->
         AlertDialog(
             onDismissRequest = { menu = null },
-            title = { Text(item.name, maxLines = 2, fontSize = 16.sp) },
+            title = { Text(cleanName(item.name), maxLines = 2, fontSize = 16.sp) },
             text = {
                 Column {
                     TextButton(onClick = {
@@ -248,15 +288,17 @@ fun LibraryScreen(model: AppModel) {
                         menu = null
                         if (!Library.edit(context, item)) notice = "Aucun éditeur disponible."
                     }) { Text("Modifier") }
-                    TextButton(onClick = {
-                        menu = null
-                        name = item.name.substringBeforeLast('.')
-                        renaming = item
-                    }) { Text("Renommer") }
-                    TextButton(onClick = {
-                        menu = null
-                        deleting = item
-                    }) { Text("Supprimer", color = Alert) }
+                    if (item.own) {
+                        TextButton(onClick = {
+                            menu = null
+                            name = item.name.substringBeforeLast('.')
+                            renaming = item
+                        }) { Text("Renommer") }
+                        TextButton(onClick = {
+                            menu = null
+                            deleting = item
+                        }) { Text("Supprimer", color = Alert) }
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { menu = null }) { Text("Fermer") } }
@@ -296,43 +338,3 @@ fun LibraryScreen(model: AppModel) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun WatchScreen(model: AppModel, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val list = model.playing
-    val pager = rememberPagerState(initialPage = model.start.coerceAtLeast(0)) { list.size }
-
-    val scope = rememberCoroutineScope()
-
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            val item = list[page]
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (item.kind == "image") {
-                    Preview(item, 1440, ContentScale.Fit, Modifier.fillMaxSize())
-                } else if (pager.settledPage == page) {
-                    NativeVideo(
-                        item.uri.toString(),
-                        emptyMap(),
-                        onDone = { if (page + 1 < list.size) scope.launch { pager.animateScrollToPage(page + 1) } }
-                    ) {}
-                }
-                Column(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0x99000000)).padding(12.dp)
-                ) {
-                    Text(item.name, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row {
-                        TextButton(onClick = { Library.share(context, item) }) { Text("Envoyer", color = Sky) }
-                        TextButton(onClick = { Bonus.whatsapp(context, item.uri, item.mime) }) { Text("WhatsApp", color = Sky) }
-                        TextButton(onClick = { Library.edit(context, item) }) { Text("Modifier", color = Sky) }
-                        if (list.size > 1) {
-                            Text("  Glisse vers le haut", color = Color.White, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        }
-        Box(Modifier.padding(12.dp)) { Round(Ic.close, "Fermer") { onBack() } }
-    }
-}

@@ -18,15 +18,15 @@ object Voice {
     private var speech: TextToSpeech? = null
 
     private val phrases = mapOf(
-        "lien_youtube" to "Lien collé. YouTube détecté.",
-        "lien_tiktok" to "Lien collé. TikTok détecté.",
-        "lien_facebook" to "Lien collé. Facebook détecté.",
-        "lien_instagram" to "Lien collé. Instagram détecté.",
-        "lien_x" to "Lien collé. X détecté.",
-        "lien_dailymotion" to "Lien collé. Dailymotion détecté.",
-        "lien_vimeo" to "Lien collé. Vimeo détecté.",
-        "lien_soundcloud" to "Lien collé. SoundCloud détecté.",
-        "inconnu" to "Lien collé. Nouveau site détecté. Je vérifie si je peux le télécharger.",
+        "lien_youtube" to "YouTube détecté.",
+        "lien_tiktok" to "TikTok détecté.",
+        "lien_facebook" to "Facebook détecté.",
+        "lien_instagram" to "Instagram détecté.",
+        "lien_x" to "X détecté.",
+        "lien_dailymotion" to "Dailymotion détecté.",
+        "lien_vimeo" to "Vimeo détecté.",
+        "lien_soundcloud" to "SoundCloud détecté.",
+        "inconnu" to "Nouveau site. Je vérifie si je peux le télécharger.",
         "analyse" to "Analyse terminée. Choisis ton format.",
         "reco" to "Analyse terminée. Je te recommande le format affiché en premier.",
         "tel_480" to "Ton téléphone est d'entrée de gamme. Je te recommande la vidéo en 480 p.",
@@ -62,7 +62,7 @@ object Voice {
         "choix" to "Format sélectionné.",
         "playlist" to "Playlist détectée. Choisis les éléments.",
         "fichier" to "Fichier détecté. Tu peux le télécharger.",
-        "bienvenue" to "Bienvenue dans P D L. Colle un lien, je m'occupe du reste.",
+        "bienvenue" to "Bienvenue ! Que veux-tu télécharger aujourd'hui ?",
         "debut" to "Téléchargement lancé.",
         "fin" to "C'est prêt ! Ton fichier est dans Mes fichiers.",
         "echec" to "Le téléchargement a échoué. Tu peux réessayer."

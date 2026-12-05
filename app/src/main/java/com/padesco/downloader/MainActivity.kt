@@ -1,6 +1,10 @@
 package com.padesco.downloader
 
 import android.Manifest
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.util.Rational
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -54,6 +58,7 @@ class MainActivity : ComponentActivity() {
         DownloadState.open.value = intent?.getStringExtra("open")
         if (savedInstanceState == null) receive(intent)
         Sfx.init(this)
+        Playback.connect(this)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -84,6 +89,27 @@ class MainActivity : ComponentActivity() {
 
     private var leftAt = 0L
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= 26 && Playback.watching && Playback.video && Playback.playing &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            try {
+                Playback.inPip = true
+                if (!enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())) {
+                    Playback.inPip = false
+                }
+            } catch (e: Exception) {
+                Playback.inPip = false
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        Playback.inPip = isInPictureInPictureMode
+    }
+
     override fun onStart() {
         super.onStart()
         DownloadState.returns.value += 1
@@ -91,7 +117,7 @@ class MainActivity : ComponentActivity() {
         Voice.enabled = getSharedPreferences("padesco", 0).getBoolean("voice", true)
         val away = System.currentTimeMillis() - leftAt
         if (away > 10000L && intent?.action != Intent.ACTION_SEND && intent?.getStringExtra("open") == null) {
-            window.decorView.postDelayed({ Voice.say(this, "bienvenue") }, 1200)
+            window.decorView.postDelayed({ if (!Playback.playing) Voice.say(this, "bienvenue") }, 1200)
         }
     }
 
@@ -160,6 +186,7 @@ fun App() {
                 model.screen = "library"
             }
             "download" -> if (DownloadState.flow.value.state != "idle") model.screen = "download"
+            "watch" -> model.screen = "watch"
         }
         if (target != null) DownloadState.open.value = null
     }
@@ -283,6 +310,13 @@ fun App() {
 
     fun analyze() {
         val link = model.url.trim()
+        if (link.isEmpty()) return
+        if (!link.startsWith("http", ignoreCase = true)) {
+            model.message = ""
+            model.query = link
+            model.screen = "results"
+            return
+        }
         scope.launch {
             model.analyzing = true
             model.message = ""
@@ -357,7 +391,7 @@ fun App() {
         paste = {
             clipboard.getText()?.text?.trim()?.let {
                 model.url = it
-                if (model.ready && !model.analyzing && it.startsWith("http")) analyze()
+                if (model.ready && !model.analyzing) analyze()
             }
         },
         mode = { value ->
@@ -439,6 +473,8 @@ fun App() {
         model.screen = when (model.screen) {
             "player" -> "result"
             "watch" -> "library"
+            "photo" -> "library"
+            "sample" -> "results"
             "privacy" -> "settings"
             else -> "home"
         }
@@ -456,12 +492,21 @@ fun App() {
                     "library" -> LibraryScreen(model)
                     "settings" -> SettingsScreen(model, status.state == "running", actions)
                     "privacy" -> PrivacyScreen(model)
-                    "watch" -> WatchScreen(model) { model.screen = "library" }
+                    "watch" -> WatchScreen { model.screen = "library" }
+                    "photo" -> PhotoScreen(model) { model.screen = "library" }
+                    "results" -> ResultsScreen(model) { model.screen = "home" }
+                    "sample" -> SampleScreen(model, { model.screen = "results" }) { address ->
+                        model.url = address
+                        model.screen = "home"
+                        analyze()
+                    }
                     else -> HomeScreen(model, status, optimized, actions)
                 }
             }
         }
-        if (!model.analyzing && model.screen != "player" && model.screen != "watch") {
+        val full = model.screen in listOf("player", "watch", "photo", "sample")
+        if (!model.analyzing && !full) {
+            if (Playback.active) MiniPlayer { model.screen = "watch" }
             NavigationBar(containerColor = NavyLight) {
                 NavigationBarItem(
                     selected = model.screen != "library",
@@ -479,7 +524,6 @@ fun App() {
         }
     }
 
-    Wipe(if (model.analyzing) "analyze" else model.screen)
     Intro()
 
     val link = clip

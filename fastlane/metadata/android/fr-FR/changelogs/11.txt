@@ -1,0 +1,1 @@
+Lecteur complet, lecture en arrière-plan et en petite fenêtre, fichiers du téléphone, recherche avec aperçu, interface plus claire.

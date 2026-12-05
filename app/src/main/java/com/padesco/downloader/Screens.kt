@@ -111,6 +111,14 @@ class AppModel {
     var recents by mutableStateOf<List<Recent>>(emptyList())
     var updateNote by mutableStateOf("")
     var updateWaiting by mutableStateOf(false)
+    var query by mutableStateOf("")
+    var source by mutableStateOf("youtube")
+    var searched by mutableStateOf("")
+    var searching by mutableStateOf(false)
+    var searchNote by mutableStateOf("")
+    var hits by mutableStateOf<List<Hit>>(emptyList())
+    var hit by mutableStateOf<Hit?>(null)
+    var phone by mutableStateOf(false)
 }
 
 class Actions(
@@ -300,7 +308,15 @@ fun Header(actions: Actions) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Logo()
         Spacer(Modifier.weight(1f))
-        Round(Ic.settings, "Réglages") { actions.settings() }
+        Row(
+            Modifier.clip(RoundedCornerShape(22.dp)).background(NavyLight).clickable { actions.settings() }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(Ic.settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Text("Réglages", color = Color.White)
+        }
     }
 }
 
@@ -367,13 +383,13 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             }
         }) { Header(actions) }
         Spacer(Modifier.height(12.dp))
-        Text("Colle ton lien", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text("Vidéo, audio, image ou fichier.", color = Sky)
+        Text("Que veux-tu télécharger ?", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Colle un lien, ou écris un titre pour le chercher.", color = Sky)
 
         OutlinedTextField(
             value = model.url,
             onValueChange = { model.url = it },
-            placeholder = { Text("https://...", color = Grey) },
+            placeholder = { Text("Lien ou titre", color = Grey) },
             singleLine = true,
             shape = RoundedCornerShape(20.dp),
             trailingIcon = {
@@ -397,8 +413,9 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             Text(
                 when {
                     model.analyzing -> "Analyse..."
-                    model.url.isBlank() -> "Coller et analyser"
-                    else -> "Analyser"
+                    model.url.isBlank() -> "Coller un lien"
+                    model.url.trim().startsWith("http") -> "Voir les formats"
+                    else -> "Chercher"
                 },
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
@@ -410,16 +427,6 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         }
         if (model.analyzing && model.found.isNotEmpty()) Text(model.found, color = Color.White)
         if (model.engine.isNotEmpty()) Text(model.engine, color = Sky, fontSize = 14.sp)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("YouTube", "TikTok", "Facebook", "Instagram", "SoundCloud").forEach { name ->
-                Text(
-                    name,
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(NavyLight).padding(horizontal = 14.dp, vertical = 8.dp)
-                )
-            }
-        }
         if (model.message.isNotEmpty()) Text(model.message, color = Alert, fontWeight = FontWeight.Bold)
 
         UpdateCard(model, running, actions)

@@ -7,10 +7,10 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 
-data class Item(val uri: Uri, val name: String, val mime: String, val size: Long, val kind: String)
+data class Item(val uri: Uri, val name: String, val mime: String, val size: Long, val kind: String, val own: Boolean = true)
 
 object Library {
-    fun load(context: Context): List<Item> {
+    fun load(context: Context, phone: Boolean = false): List<Item> {
         val base = MediaStore.Files.getContentUri("external")
         val columns = arrayOf(
             MediaStore.MediaColumns._ID,
@@ -23,14 +23,21 @@ object Library {
         context.contentResolver.query(
             base,
             columns,
-            MediaStore.MediaColumns.DATA + " LIKE ?",
-            arrayOf("%/Download/PADESCO Downloader/%"),
+            if (phone) {
+                MediaStore.MediaColumns.MIME_TYPE + " LIKE ? OR " + MediaStore.MediaColumns.MIME_TYPE + " LIKE ?"
+            } else {
+                MediaStore.MediaColumns.DATA + " LIKE ?"
+            },
+            if (phone) arrayOf("video/%", "audio/%") else arrayOf("%/Download/PADESCO Downloader/%"),
             MediaStore.MediaColumns.DATE_ADDED + " DESC"
         )?.use { cursor ->
             while (cursor.moveToNext()) {
                 val mime = cursor.getString(2) ?: continue
                 val path = cursor.getString(4) ?: ""
+                val own = path.contains("/Download/PADESCO Downloader/")
                 val kind = when {
+                    !own && mime.startsWith("audio/") -> "audio"
+                    !own -> "video"
                     path.contains("/Videos/") -> "video"
                     path.contains("/Audios/") -> "audio"
                     path.contains("/Images/") -> "image"
@@ -42,7 +49,8 @@ object Library {
                         cursor.getString(1) ?: "fichier",
                         mime,
                         cursor.getLong(3),
-                        kind
+                        kind,
+                        own
                     )
                 )
             }

@@ -5,6 +5,8 @@ import java.net.URL
 import java.net.URLEncoder
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
@@ -57,6 +59,27 @@ object Tube {
         JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getString("title")
     } catch (e: Exception) {
         null
+    }
+
+    fun search(sound: Boolean, query: String): List<Hit> {
+        init()
+        val service = if (sound) ServiceList.SoundCloud else ServiceList.YouTube
+        val extractor = service.getSearchExtractor(query)
+        extractor.fetchPage()
+        return extractor.initialPage.items.filterIsInstance<StreamInfoItem>().map { item ->
+            val address = item.url
+            val id = if (sound) null else youtubeId(address)
+            Hit(
+                item.name,
+                address,
+                listOfNotNull(
+                    item.duration.takeIf { it > 0 }?.let { formatDuration(it.toDouble()) },
+                    item.uploaderName?.ifEmpty { null }
+                ).joinToString(" · "),
+                item.thumbnails.maxByOrNull { it.height }?.url,
+                if (id != null) "https://www.youtube.com/embed/$id?autoplay=1&playsinline=1&rel=0" else address
+            )
+        }
     }
 
     fun analyze(id: String): Media? = try {

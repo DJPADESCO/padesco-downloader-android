@@ -65,6 +65,10 @@ object Ic {
     val sort = make("M7 4v16M3 16l4 4 4 -4M14 6h7M14 12h5M14 18h3")
     val star2 = make("M12 4l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z")
 
+    val pause = make("M8 5v14M16 5v14")
+    val previous = make("M19 5L9 12l10 7zM5 5v14", true)
+    val forward = make("M5 5l10 7 -10 7zM19 5v14", true)
+
     fun kind(value: String): ImageVector = when (value) {
         "audio" -> note
         "image" -> image

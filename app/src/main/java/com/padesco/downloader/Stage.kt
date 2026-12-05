@@ -155,35 +155,6 @@ object Opening {
 }
 
 @Composable
-fun Wipe(screen: String) {
-    val context = LocalContext.current
-    var first by remember { mutableStateOf(screen) }
-    var begin by remember { mutableStateOf(false) }
-    var amount by remember { mutableStateOf(0f) }
-    LaunchedEffect(screen) {
-        if (screen != first) begin = true
-        first = screen
-        if (begin && motionEnabled(context) && screen != "player" && screen != "watch") {
-            val start = withFrameMillis { it }
-            var progress = 0f
-            while (progress < 1f) {
-                withFrameMillis { progress = ((it - start) / 350f).coerceAtMost(1f) }
-                amount = 1f - progress
-            }
-        }
-        amount = 0f
-    }
-    if (amount > 0f) {
-        Canvas(Modifier.fillMaxSize()) {
-            val band = size.width / 6
-            for (i in 0 until 6) {
-                drawRect(Blue.copy(alpha = .85f), Offset(i * band, 0f), Size(band * (amount * 1.4f - i * .07f).coerceIn(0f, 1f), size.height))
-            }
-        }
-    }
-}
-
-@Composable
 fun DownloadStage(status: DownloadStatus, busy: Boolean) {
     val time = rememberClock()
     val parts = if (status.parts.isNotEmpty()) status.parts else emptyList()
