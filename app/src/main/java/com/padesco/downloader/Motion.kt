@@ -1,5 +1,6 @@
 package com.padesco.downloader
 
+import androidx.compose.material3.Icon
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -229,5 +230,5 @@ fun Success() {
             scaleY = scale.value
         }.clip(RoundedCornerShape(55.dp)).background(Blue),
         contentAlignment = Alignment.Center
-    ) { Text("✓", color = Color.White, fontSize = 56.sp, fontWeight = FontWeight.Bold) }
+    ) { Icon(Ic.check, contentDescription = null, tint = Color.White, modifier = Modifier.size(64.dp)) }
 }

@@ -41,14 +41,36 @@ jobs:
         run: |
           set -euo pipefail
           gradle --no-daemon :app:assembleGithubRelease
-          APK="$(find app/build/outputs/apk/github/release -maxdepth 1 -name '*.apk' -type f -print -quit)"
-          test -n "$APK" && test -s "$APK"
-          cp "$APK" PDL.apk
+          OUT=app/build/outputs/apk/github/release
+          mkdir -p dist
+          cp "$(find "$OUT" -maxdepth 1 -name '*universal*.apk' -print -quit)" dist/PDL.apk
+          cp "$(find "$OUT" -maxdepth 1 -name '*arm64-v8a*.apk' -print -quit)" dist/PDL-arm64-v8a.pkg
+          cp "$(find "$OUT" -maxdepth 1 -name '*armeabi-v7a*.apk' -print -quit)" dist/PDL-armeabi-v7a.pkg
+          test -s dist/PDL.apk && test -s dist/PDL-arm64-v8a.pkg && test -s dist/PDL-armeabi-v7a.pkg
+
+      - name: Build light update patches
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          PREVIOUS="$(gh release list --exclude-drafts --limit 10 --json tagName --jq '.[].tagName' | grep -vx "v$VERSION" | head -n 1 || true)"
+          test -n "$PREVIOUS" || exit 0
+          mkdir -p previous
+          gh release download "$PREVIOUS" --dir previous --pattern 'PDL*'
+          for ABI in arm64-v8a armeabi-v7a; do
+            for OLD in previous/PDL.apk "previous/PDL-$ABI.pkg"; do
+              if [ -f "$OLD" ]; then
+                python3 tools/delta.py "$OLD" "dist/PDL-$ABI.pkg" dist "$ABI"
+              fi
+            done
+          done
 
       - uses: actions/upload-artifact@v4
         with:
           name: PDL
-          path: PDL.apk
+          path: dist/
           if-no-files-found: error
           retention-days: 30
 
@@ -61,7 +83,7 @@ jobs:
           test -n "$VERSION"
           TAG="v$VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" PDL.apk --clobber
+            gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" PDL.apk --title "PADESCO DOWNLOADER $VERSION" --notes "PADESCO DOWNLOADER $VERSION" --target "$GITHUB_SHA"
+            gh release create "$TAG" dist/* --title "PADESCO DOWNLOADER $VERSION" --notes "PADESCO DOWNLOADER $VERSION" --target "$GITHUB_SHA"
           fi

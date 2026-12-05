@@ -79,14 +79,9 @@ class DownloadService : Service() {
             outcome = "stopped"
             message = "Téléchargement arrêté."
         } catch (e: Exception) {
-            message = explain(e)
+            message = Errors.explain(applicationContext, e)
         }
         finish(outcome, message)
-    }
-
-    private fun explain(error: Exception): String {
-        val detail = (error.message ?: "").lineSequence().firstOrNull { it.isNotBlank() }?.take(140) ?: ""
-        return if (detail.isEmpty()) "Le téléchargement a échoué." else "Le téléchargement a échoué : $detail"
     }
 
     private fun publish(percent: Float, text: String) {

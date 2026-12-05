@@ -12,11 +12,8 @@ android {
         applicationId = "com.padesco.downloader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.7.0"
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
+        versionCode = 10
+        versionName = "0.8.0"
     }
 
     val keystore = System.getenv("KEYSTORE_FILE")
@@ -44,6 +41,15 @@ android {
         create("fdroid") {
             dimension = "store"
             buildConfigField("boolean", "SELF_UPDATE", "false")
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
         }
     }
 

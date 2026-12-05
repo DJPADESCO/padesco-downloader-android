@@ -1,5 +1,6 @@
 package com.padesco.downloader
 
+import androidx.compose.material3.Icon
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
@@ -270,7 +271,7 @@ fun UpButton(onClick: () -> Unit) {
         Box(
             Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).background(Blue).clickable { onClick() },
             contentAlignment = Alignment.Center
-        ) { Text("↑", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+        ) { Icon(Ic.up, contentDescription = "Remonter", tint = Color.White, modifier = Modifier.size(26.dp)) }
     }
 }
 

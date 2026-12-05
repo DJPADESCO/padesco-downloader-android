@@ -3,7 +3,15 @@ package com.padesco.downloader
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Size
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,7 +86,7 @@ fun Preview(item: Item, side: Int, scale: ContentScale, modifier: Modifier) {
         if (image != null) {
             Image(bitmap = image, contentDescription = null, contentScale = scale, modifier = Modifier.fillMaxSize())
         } else {
-            Text(if (item.kind == "audio") "♪" else "▶", color = Sky, fontSize = 24.sp)
+            Icon(Ic.kind(item.kind), contentDescription = null, tint = Sky, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -96,6 +104,8 @@ fun LibraryScreen(model: AppModel) {
     var query by remember { mutableStateOf("") }
     var order by remember { mutableStateOf("recent") }
     var favorites by remember { mutableStateOf(Bonus.favorites(context)) }
+    var searching by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
 
     fun reload() {
         scope.launch {
@@ -112,8 +122,15 @@ fun LibraryScreen(model: AppModel) {
     LaunchedEffect(Unit) { reload() }
 
     val matching = model.files.filter {
-        (if (model.filter == "favorite") it.uri.toString() in favorites else it.kind == model.filter) &&
+        if (searching) {
             it.name.contains(query.trim(), ignoreCase = true)
+        } else if (model.filter == "all") {
+            true
+        } else if (model.filter == "favorite") {
+            it.uri.toString() in favorites
+        } else {
+            it.kind == model.filter
+        }
     }
     val shown = when (order) {
         "size" -> matching.sortedByDescending { it.size }
@@ -121,27 +138,62 @@ fun LibraryScreen(model: AppModel) {
         else -> matching
     }
 
+    fun closeSearch() {
+        searching = false
+        query = ""
+    }
+
+    BackHandler(enabled = searching) { closeSearch() }
+    LaunchedEffect(searching) { if (searching) focus.requestFocus() }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Mes fichiers", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("video" to "Vidéos", "audio" to "Musique", "image" to "Images", "file" to "Autres", "favorite" to "★").forEach { (value, label) ->
-                FilterChip(selected = model.filter == value, onClick = { model.filter = value }, label = { Text(label) })
+        if (searching) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Round(Ic.back, "Fermer la recherche") { closeSearch() }
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Que cherches-tu ?", color = Sky, fontSize = 20.sp) },
+                    textStyle = TextStyle(color = Color.White, fontSize = 20.sp),
+                    singleLine = true,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Blue
+                    ),
+                    modifier = Modifier.weight(1f).focusRequester(focus)
+                )
             }
-        }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Rechercher", color = Sky) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("recent" to "Récents", "size" to "Taille", "name" to "Nom").forEach { (value, label) ->
-                FilterChip(selected = order == value, onClick = { order = value }, label = { Text(label) })
+            Text("${shown.size} résultat(s)", color = Sky, fontSize = 13.sp)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Mes fichiers", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Round(Ic.sort, "Trier") {
+                    order = when (order) {
+                        "recent" -> "size"
+                        "size" -> "name"
+                        else -> "recent"
+                    }
+                }
+                Round(Ic.search, "Rechercher") { searching = true }
             }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("all" to "Tout", "video" to "Vidéos", "audio" to "Musique", "favorite" to "Favoris", "image" to "Images", "file" to "Autres").forEach { (value, label) ->
+                    FilterChip(selected = model.filter == value, onClick = { model.filter = value }, label = { Text(label) })
+                }
+            }
+            Text(
+                "Tri : " + when (order) {
+                    "size" -> "taille"
+                    "name" -> "nom"
+                    else -> "récents"
+                },
+                color = Sky,
+                fontSize = 13.sp
+            )
         }
         if (notice.isNotEmpty()) Text(notice, color = Alert)
-        if (shown.isEmpty()) Text("Rien ici pour l'instant.", color = Sky)
+        if (shown.isEmpty()) Text(if (searching) "Aucun résultat." else "Rien ici pour l'instant.", color = Sky)
         LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shown, key = { it.uri.toString() }) { item ->
                 Reveal {
@@ -150,23 +202,27 @@ fun LibraryScreen(model: AppModel) {
                         if (item.kind == "file") {
                             if (!Library.show(context, item)) notice = "Aucune application pour ouvrir ce fichier."
                         } else {
-                            model.playing = shown
-                            model.start = shown.indexOf(item)
+                            val playable = shown.filter { it.kind != "file" }
+                            model.playing = playable
+                            model.start = playable.indexOf(item)
                             model.screen = "watch"
                         }
                     },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Preview(item, 256, ContentScale.Crop, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
+                    Preview(item, 256, ContentScale.Crop, Modifier.size(60.dp).clip(RoundedCornerShape(14.dp)))
                     Column(Modifier.weight(1f)) {
                         Text(item.name, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(formatSize(item.size), color = Sky, fontSize = 12.sp)
                     }
-                    TextButton(onClick = { favorites = Bonus.toggle(context, item.uri.toString()) }) {
-                        Text(if (item.uri.toString() in favorites) "★" else "☆", color = Sky, fontSize = 20.sp)
+                    val favorite = item.uri.toString() in favorites
+                    IconButton(onClick = { favorites = Bonus.toggle(context, item.uri.toString()) }) {
+                        Icon(if (favorite) Ic.starFull else Ic.star, contentDescription = "Favori", tint = if (favorite) Sky else Color.White)
                     }
-                    TextButton(onClick = { menu = item }) { Text("⋮", color = Sky, fontSize = 22.sp) }
+                    IconButton(onClick = { menu = item }) {
+                        Icon(Ic.more, contentDescription = "Options", tint = Color.White)
+                    }
                 }
                 }
             }
@@ -271,12 +327,12 @@ fun WatchScreen(model: AppModel, onBack: () -> Unit) {
                         TextButton(onClick = { Bonus.whatsapp(context, item.uri, item.mime) }) { Text("WhatsApp", color = Sky) }
                         TextButton(onClick = { Library.edit(context, item) }) { Text("Modifier", color = Sky) }
                         if (list.size > 1) {
-                            Text("  Glisse ↑", color = Color.White, fontSize = 12.sp)
+                            Text("  Glisse vers le haut", color = Color.White, fontSize = 12.sp)
                         }
                     }
                 }
             }
         }
-        TextButton(onClick = onBack) { Text("← Fermer", color = Sky) }
+        Box(Modifier.padding(12.dp)) { Round(Ic.close, "Fermer") { onBack() } }
     }
 }

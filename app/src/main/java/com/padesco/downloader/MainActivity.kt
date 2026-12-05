@@ -14,6 +14,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.ui.unit.sp
@@ -27,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -83,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        DownloadState.returns.value += 1
         Voice.visible = true
         Voice.enabled = getSharedPreferences("padesco", 0).getBoolean("voice", true)
         val away = System.currentTimeMillis() - leftAt
@@ -143,18 +147,6 @@ fun App() {
         }
     }
 
-    if (BuildConfig.SELF_UPDATE) {
-        LaunchedEffect(Unit) {
-            model.release = withContext(Dispatchers.IO) {
-                try {
-                    Updater.check()
-                } catch (e: Exception) {
-                    null
-                }
-            }
-        }
-    }
-
     val target by DownloadState.open.collectAsState()
     LaunchedEffect(target) {
         when (target) {
@@ -174,23 +166,74 @@ fun App() {
 
     fun installUpdate() {
         val release = model.release ?: return
+        if (model.updatePercent != null) return
+        model.updatePercent = 0
         scope.launch {
-            model.updatePercent = 0
+            var failures = 0
             try {
-                val apk = model.apk ?: withContext(Dispatchers.IO) {
-                    Updater.download(context.applicationContext, release) { model.updatePercent = it.toInt() }
+                var apk = model.apk
+                while (apk == null) {
+                    if (!Errors.online(context)) {
+                        model.updateWaiting = true
+                        delay(3000)
+                        continue
+                    }
+                    model.updateWaiting = false
+                    try {
+                        apk = withContext(Dispatchers.IO) {
+                            Updater.download(context.applicationContext, release) { model.updatePercent = it.toInt() }
+                        }
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        failures += 1
+                        if (failures >= 20) throw e
+                        model.updateWaiting = true
+                        delay(5000)
+                    }
                 }
                 model.apk = apk
                 if (!Updater.install(context, apk)) {
-                    model.message = "Autorise PDL à installer, puis touche de nouveau Installer."
+                    model.updateNote = "Autorise PDL à installer, puis touche Installer."
+                    model.message = model.updateNote
                 }
             } catch (e: Exception) {
-                model.message = "Mise à jour de PDL impossible. Vérifie ta connexion."
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                model.updateNote = "Mise à jour impossible pour le moment."
+                model.message = model.updateNote
             } finally {
                 model.updatePercent = null
+                model.updateWaiting = false
             }
         }
     }
+
+    var checkedAt by remember { mutableStateOf(0L) }
+
+    fun checkUpdate(manual: Boolean) {
+        if (!BuildConfig.SELF_UPDATE || model.updatePercent != null) return
+        val now = System.currentTimeMillis()
+        if (!manual && now - checkedAt < 60000L) return
+        checkedAt = now
+        if (manual) model.updateNote = "Vérification..."
+        scope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) { Updater.check(context.applicationContext) }
+                if (found?.version != model.release?.version) model.apk = null
+                model.release = found
+                if (manual) {
+                    model.updateNote = if (found == null) "PDL est à jour · ${BuildConfig.VERSION_NAME}" else "Nouvelle version disponible."
+                }
+                if (found != null && model.apk == null && DownloadState.flow.value.state != "running" && Updater.started(context, found)) installUpdate()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                checkedAt = 0L
+                if (manual) model.updateNote = "Vérification impossible. Vérifie ta connexion."
+            }
+        }
+    }
+
+    val returns by DownloadState.returns.collectAsState()
+    LaunchedEffect(returns) { checkUpdate(false) }
 
     fun startJob(request: JobRequest) {
         model.lastRequest = request
@@ -271,7 +314,7 @@ fun App() {
                 model.message = if (e is IllegalArgumentException) {
                     e.message ?: "Le lien n'est pas valide."
                 } else {
-                    "Contenu non pris en charge ou inaccessible."
+                    Errors.explain(context, e)
                 }
             } finally {
                 model.analyzing = false
@@ -387,13 +430,16 @@ fun App() {
         ignore = {
             JobStore.end(context)
             model.interrupted = false
-        }
+        },
+        checkUpdate = { checkUpdate(true) },
+        settings = { model.screen = "settings" }
     )
 
     BackHandler(enabled = model.screen != "home") {
         model.screen = when (model.screen) {
             "player" -> "result"
             "watch" -> "library"
+            "privacy" -> "settings"
             else -> "home"
         }
     }
@@ -408,6 +454,8 @@ fun App() {
                     "download" -> ProgressScreen(model, status, actions)
                     "player" -> PlayerScreen(model) { model.screen = "result" }
                     "library" -> LibraryScreen(model)
+                    "settings" -> SettingsScreen(model, status.state == "running", actions)
+                    "privacy" -> PrivacyScreen(model)
                     "watch" -> WatchScreen(model) { model.screen = "library" }
                     else -> HomeScreen(model, status, optimized, actions)
                 }
@@ -418,13 +466,13 @@ fun App() {
                 NavigationBarItem(
                     selected = model.screen != "library",
                     onClick = { model.screen = "home" },
-                    icon = { Text("↓", fontSize = 20.sp) },
+                    icon = { Icon(Ic.download, contentDescription = null) },
                     label = { Text("Télécharger") }
                 )
                 NavigationBarItem(
                     selected = model.screen == "library",
                     onClick = { model.screen = "library" },
-                    icon = { Text("▶", fontSize = 18.sp) },
+                    icon = { Icon(Ic.folder, contentDescription = null) },
                     label = { Text("Mes fichiers") }
                 )
             }

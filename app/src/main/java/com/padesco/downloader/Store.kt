@@ -6,6 +6,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object DownloadState {
+    val returns = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     val flow = MutableStateFlow(DownloadStatus())
 
     @Volatile

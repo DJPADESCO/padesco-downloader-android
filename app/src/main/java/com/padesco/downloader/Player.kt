@@ -62,7 +62,7 @@ fun PlayerScreen(model: AppModel, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().background(Navy).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("← Fermer", color = Sky) }
+            Round(Ic.close, "Fermer") { onBack() }
             Box(Modifier.weight(1f))
             if (!web) TextButton(onClick = { web = true }) { Text("Voir la page", color = Sky) }
         }
