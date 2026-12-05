@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
         if (needed.isNotEmpty()) permissions.launch(needed.toTypedArray())
         DownloadState.open.value = intent?.getStringExtra("open")
         if (savedInstanceState == null) receive(intent)
+        Sfx.init(this)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -78,6 +79,26 @@ class MainActivity : ComponentActivity() {
         Bonus.link(intent.getStringExtra(Intent.EXTRA_TEXT))?.let { DownloadState.shared.value = it }
     }
 
+    private var leftAt = 0L
+
+    override fun onStart() {
+        super.onStart()
+        Voice.visible = true
+        Voice.enabled = getSharedPreferences("padesco", 0).getBoolean("voice", true)
+        val away = System.currentTimeMillis() - leftAt
+        if (away > 10000L && intent?.action != Intent.ACTION_SEND && intent?.getStringExtra("open") == null) {
+            window.decorView.postDelayed({ Voice.say(this, "bienvenue") }, 1200)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Voice.visible = false
+        Voice.stop()
+        Sfx.pause()
+        leftAt = System.currentTimeMillis()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) ClipState.check(this)
@@ -96,6 +117,7 @@ fun App() {
             parts = context.getSharedPreferences("padesco", 0).getBoolean("parts", true)
             Engine.parts = parts
             voice = context.getSharedPreferences("padesco", 0).getBoolean("voice", true)
+            effects = context.getSharedPreferences("padesco", 0).getBoolean("fx", true)
             Voice.enabled = voice
             recents = Bonus.recents(context)
         }
@@ -168,10 +190,6 @@ fun App() {
                 model.updatePercent = null
             }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        if (Bonus.firstRun(context)) Voice.say(context, "bienvenue")
     }
 
     fun startJob(request: JobRequest) {
@@ -319,6 +337,11 @@ fun App() {
             Voice.enabled = value
             context.getSharedPreferences("padesco", 0).edit().putBoolean("voice", value).apply()
         },
+        effects = { value ->
+            model.effects = value
+            Sfx.enabled = value
+            context.getSharedPreferences("padesco", 0).edit().putBoolean("fx", value).apply()
+        },
         notifications = {
             val intent = if (Build.VERSION.SDK_INT >= 26) {
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -375,6 +398,7 @@ fun App() {
         }
     }
 
+    if (model.screen == "home" && !model.analyzing) Backdrop()
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             Crossfade(if (model.analyzing) "analyze" else model.screen, label = "screen") { screen ->
@@ -406,6 +430,9 @@ fun App() {
             }
         }
     }
+
+    Wipe(if (model.analyzing) "analyze" else model.screen)
+    Intro()
 
     val link = clip
     if (link != null && model.screen == "home" && link != model.url) {

@@ -85,15 +85,27 @@ object Bonus {
         return false
     }
 
-    fun spoken(media: Media, choice: Choice): String = when {
-        choice.kind == "audio" && choice.format == "mp3" -> "choix_mp3"
-        choice.kind == "audio" && choice.format == "m4a" -> "choix_m4a"
-        choice.kind == "video" -> {
-            val row = media.rows.firstOrNull { it.height == choice.quality }
-            val side = if (row != null && row.width > 0) minOf(row.width, row.height) else choice.quality ?: 0
-            if (side in listOf(360, 480, 720, 1080)) "choix_$side" else "choix"
+    fun spoken(media: Media, old: Choice, new: Choice): String {
+        val sameKind = old.kind == new.kind
+        return when (new.kind) {
+            "audio" -> when {
+                sameKind && old.format == new.format && old.bitrate != new.bitrate -> "debit_${new.bitrate}"
+                new.format == "original" -> "choix_audio"
+                new.format in listOf("mp3", "m4a", "aac", "opus", "vorbis", "flac", "wav") -> "choix_${new.format}"
+                else -> "choix"
+            }
+            "video" -> {
+                if (sameKind && old.quality == new.quality && old.format != new.format) {
+                    "fmt_${new.format}"
+                } else {
+                    val row = media.rows.firstOrNull { it.height == new.quality }
+                    val side = if (row != null && row.width > 0) minOf(row.width, row.height) else new.quality ?: 0
+                    if (side in listOf(144, 240, 360, 480, 720, 1080, 1440, 2160)) "choix_$side" else "choix_video"
+                }
+            }
+            "image" -> if (new.format == "jpg" || new.format == "png") "fmt_${new.format}" else "choix_image"
+            else -> "choix"
         }
-        else -> "choix"
     }
 
     fun advice(media: Media, tier: Tier, pro: Boolean): String = when {

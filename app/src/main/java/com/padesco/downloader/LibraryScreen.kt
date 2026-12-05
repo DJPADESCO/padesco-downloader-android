@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,6 +92,7 @@ fun LibraryScreen(model: AppModel) {
     var deleting by remember { mutableStateOf<Item?>(null) }
     var name by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
+    val list = rememberLazyListState()
     var query by remember { mutableStateOf("") }
     var order by remember { mutableStateOf("recent") }
     var favorites by remember { mutableStateOf(Bonus.favorites(context)) }
@@ -140,8 +142,9 @@ fun LibraryScreen(model: AppModel) {
         }
         if (notice.isNotEmpty()) Text(notice, color = Alert)
         if (shown.isEmpty()) Text("Rien ici pour l'instant.", color = Sky)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shown, key = { it.uri.toString() }) { item ->
+                Reveal {
                 Row(
                     Modifier.fillMaxWidth().clickable {
                         if (item.kind == "file") {
@@ -165,9 +168,11 @@ fun LibraryScreen(model: AppModel) {
                     }
                     TextButton(onClick = { menu = item }) { Text("⋮", color = Sky, fontSize = 22.sp) }
                 }
+                }
             }
         }
     }
+    ToTopList(list)
 
     menu?.let { item ->
         AlertDialog(

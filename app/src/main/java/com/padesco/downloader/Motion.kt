@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -13,9 +12,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,11 +41,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 fun siteName(url: String): String {
@@ -72,9 +73,28 @@ fun AnalyzeScreen(model: AppModel) {
         }
     }
     val percent by animateFloatAsState(if (model.finished) 100f else estimate, tween(250), label = "percent")
-    val turn = rememberInfiniteTransition(label = "sonar")
-    val angle by turn.animateFloat(0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "angle")
-    val wave by turn.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart), label = "wave")
+    val time = rememberClock()
+    val finished = model.finished
+    var found by remember { mutableStateOf(0f) }
+    LaunchedEffect(Unit) {
+        Sfx.play("fly")
+        while (!model.finished) {
+            delay(1700)
+            if (!model.finished) Sfx.play("scan")
+        }
+    }
+    val context = LocalContext.current
+    LaunchedEffect(finished) {
+        if (finished) {
+            Sfx.play("found")
+            if (motionEnabled(context)) {
+                val start = withFrameMillis { it }
+                while (found < 1f) {
+                    withFrameMillis { found = ((it - start) / 600f).coerceAtMost(1f) }
+                }
+            }
+        }
+    }
     val step = when {
         model.finished -> "Analyse terminée"
         percent < 25 -> "Connexion au site..."
@@ -87,28 +107,62 @@ fun AnalyzeScreen(model: AppModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)
     ) {
-        Appear(0) {
-            Row(
-                Modifier.clip(RoundedCornerShape(30.dp)).background(NavyLight).padding(horizontal = 18.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Thumbnail("https://" + (Uri.parse(link).host ?: "") + "/favicon.ico", Modifier.size(24.dp))
-                Text(siteName(link), color = Color.White, fontWeight = FontWeight.Bold)
-            }
+        val zoom = easeBack(step(time, .55f, .5f))
+        Row(
+            Modifier.graphicsLayer {
+                scaleX = zoom
+                scaleY = zoom
+            }.clip(RoundedCornerShape(30.dp)).background(NavyLight).padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Thumbnail("https://" + (Uri.parse(link).host ?: "") + "/favicon.ico", Modifier.size(24.dp))
+            Text(siteName(link), color = Color.White, fontWeight = FontWeight.Bold)
         }
-        Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(280.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val radius = size.minDimension / 2
-                for (i in 1..3) drawCircle(NavyLight, radius * i / 3, style = Stroke(2.dp.toPx()))
-                drawCircle(Sky.copy(alpha = 1f - wave), radius * wave, style = Stroke(3.dp.toPx()))
-                if (!model.finished) {
-                    for (i in 0 until 12) {
-                        drawArc(Sky.copy(alpha = 0.28f * (1f - i / 12f)), angle - i * 6f, 6f, true)
+                for (i in 1..4) drawCircle(Sky.copy(alpha = .25f), radius * i / 4, style = Stroke(1.5.dp.toPx()))
+                drawLine(Sky.copy(alpha = .25f), Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), 1.5.dp.toPx())
+                drawLine(Sky.copy(alpha = .25f), Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), 1.5.dp.toPx())
+                val angle = time * 218f
+                if (!finished) {
+                    for (i in 0 until 30) {
+                        drawArc(Sky.copy(alpha = .5f * (1f - i / 30f)), angle - (i + 1) * 3f, 3.4f, true)
+                    }
+                    val radians = Math.toRadians(angle.toDouble())
+                    drawLine(
+                        Color.White,
+                        center,
+                        Offset(center.x + (cos(radians) * radius).toFloat(), center.y + (sin(radians) * radius).toFloat()),
+                        2.5.dp.toPx()
+                    )
+                    val wave = (time % 1.4f) / 1.4f
+                    drawCircle(Sky.copy(alpha = 1f - wave), radius * wave, style = Stroke(3.dp.toPx()))
+                }
+                listOf(40f to .7f, 138f to .8f, 224f to .55f, 305f to .72f).forEachIndexed { index, (at, far) ->
+                    if (percent > 18 + index * 20) {
+                        val age = ((angle - at) % 360f + 360f) % 360f
+                        val radians = Math.toRadians(at.toDouble())
+                        drawCircle(
+                            Color.White,
+                            (4 + 5 * (1f - age / 60f).coerceAtLeast(0f)).dp.toPx(),
+                            Offset(center.x + (cos(radians) * radius * far).toFloat(), center.y + (sin(radians) * radius * far).toFloat())
+                        )
                     }
                 }
+                if (found > 0f && found < 1f) drawCircle(Blue.copy(alpha = 1f - found), radius * 2 * found)
             }
-            Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(76.dp))
+            val fly = easeOut(step(time, 0f, .6f))
+            Canvas(Modifier.size(76.dp)) { mark(center, size.width) }
+            if (fly < 1f) {
+                Text(link, color = Color.White, maxLines = 1, modifier = Modifier.graphicsLayer {
+                    translationY = (1f - fly) * 500f
+                    scaleX = 1f - fly * .9f
+                    scaleY = 1f - fly * .9f
+                    rotationZ = fly * 28f
+                })
+            }
         }
         Text("${percent.toInt()} %", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Bold)
         Text(step, color = Sky, fontSize = 16.sp)
@@ -117,13 +171,32 @@ fun AnalyzeScreen(model: AppModel) {
 }
 
 @Composable
-fun Appear(index: Int, content: @Composable () -> Unit) {
+fun Reveal(content: @Composable () -> Unit) {
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(320)) }
+    Box(
+        Modifier.graphicsLayer {
+            alpha = shown.value
+            translationX = (1f - shown.value) * 160f
+            scaleX = .92f + .08f * shown.value
+            scaleY = .92f + .08f * shown.value
+        }
+    ) { content() }
+}
+
+@Composable
+fun Appear(index: Int, side: Boolean = false, content: @Composable () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(index * 70L)
         shown = true
     }
-    AnimatedVisibility(shown, enter = fadeIn(tween(250)) + slideInVertically(tween(300)) { it / 2 }) { content() }
+    val enter = if (side) {
+        fadeIn(tween(250)) + slideInHorizontally(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow)) { if (index % 2 == 0) -it else it }
+    } else {
+        fadeIn(tween(250)) + slideInVertically(tween(300)) { it / 2 }
+    }
+    AnimatedVisibility(shown, enter = enter) { content() }
 }
 
 @Composable

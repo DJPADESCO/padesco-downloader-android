@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
@@ -103,6 +104,7 @@ class AppModel {
     var seconds by mutableStateOf(0.0)
     var finished by mutableStateOf(false)
     var voice by mutableStateOf(true)
+    var effects by mutableStateOf(true)
     var recents by mutableStateOf<List<Recent>>(emptyList())
 }
 
@@ -123,6 +125,7 @@ class Actions(
     val clearRecents: () -> Unit,
     val shareApp: () -> Unit,
     val voice: (Boolean) -> Unit,
+    val effects: (Boolean) -> Unit,
     val notifications: () -> Unit,
     val parts: (Boolean) -> Unit,
     val update: () -> Unit,
@@ -313,14 +316,21 @@ fun Panel(content: @Composable () -> Unit) {
 fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, actions: Actions) {
     val running = status.state == "running"
     val canAnalyze = model.ready && !model.analyzing && !running
+    val scroll = rememberScrollState()
+    val parallax = motionEnabled(LocalContext.current)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(horizontal = 20.dp, vertical = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Header(model, actions)
+        Box(Modifier.graphicsLayer {
+            if (parallax) {
+                translationY = scroll.value * .35f
+                alpha = 1f - (scroll.value / 400f).coerceIn(0f, 1f)
+            }
+        }) { Header(model, actions) }
         Spacer(Modifier.height(12.dp))
         Text("Colle ton lien", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Text("Vidéo, audio, image ou fichier.", color = Sky)
@@ -361,6 +371,10 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         if (model.analyzing && model.found.isNotEmpty()) Text(model.found, color = Color.White)
         if (model.engine.isNotEmpty()) Text(model.engine, color = Sky, fontSize = 14.sp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Effets sonores", color = Sky, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Switch(checked = model.effects, onCheckedChange = actions.effects)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Voix assistant", color = Sky, fontSize = 14.sp, modifier = Modifier.weight(1f))
             Switch(checked = model.voice, onCheckedChange = actions.voice)
         }
@@ -375,14 +389,19 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             val percent = model.updatePercent
             Panel {
                 Text("PDL ${release.version} est disponible", color = Navy, fontWeight = FontWeight.Bold)
-                Button(onClick = actions.install, enabled = percent == null && !running) {
-                    Text(
-                        when {
-                            percent != null -> "Téléchargement $percent %"
-                            model.apk != null -> "Installer"
-                            else -> "Mettre à jour"
-                        }
+                if (percent != null) {
+                    Text("Téléchargement de la mise à jour : $percent %", color = Navy, fontWeight = FontWeight.Bold)
+                    LinearProgressIndicator(
+                        progress = { percent / 100f },
+                        modifier = Modifier.fillMaxWidth().height(12.dp),
+                        color = Blue,
+                        trackColor = Selected
                     )
+                    Text("Garde PDL ouvert.", color = Grey, fontSize = 13.sp)
+                } else {
+                    Button(onClick = actions.install, enabled = !running) {
+                        Text(if (model.apk != null) "Installer" else "Mettre à jour")
+                    }
                 }
             }
         }
@@ -451,6 +470,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         }
         Text("PDL ${BuildConfig.VERSION_NAME} · © 2026 Padesco Digital Studio · GPL-3.0", color = Sky, fontSize = 12.sp)
     }
+    ToTop(scroll)
 }
 
 @Composable
@@ -572,12 +592,12 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
     val enabled = model.ready && !running && !model.preparing
     val recs = recommendations(current, pro, model.tier)
     val context = LocalContext.current
-    val first = remember(current) { model.choice }
-    var changed by remember(current) { mutableStateOf(false) }
+    var previous by remember(current) { mutableStateOf(model.choice) }
+    LaunchedEffect(current) { Sfx.play("formats") }
     LaunchedEffect(model.choice) {
-        if (changed || model.choice != first) {
-            changed = true
-            Voice.say(context, Bonus.spoken(current, model.choice))
+        if (model.choice != previous) {
+            Voice.say(context, Bonus.spoken(current, previous, model.choice))
+            previous = model.choice
         }
     }
     val summary = when (current.type) {
@@ -622,7 +642,7 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
         if (recs.isNotEmpty()) {
             Text("Choisis ton format", color = Color.White, fontWeight = FontWeight.Bold)
             recs.forEachIndexed { index, rec ->
-                Appear(index) {
+                Appear(index, side = true) {
                     RecCard(rec, rec.choice == model.choice, index == 0, enabled) { model.choice = rec.choice }
                 }
             }
@@ -692,6 +712,14 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
 fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
     val request = model.lastRequest
     val stage = stageOf(status)
+    var before by remember { mutableStateOf(if (status.percent <= 0f) "" else status.state) }
+    LaunchedEffect(status.state) {
+        if (status.state != before) {
+            if (status.state == "running") Sfx.play("dive")
+            if (status.state == "done") Sfx.play("done")
+            before = status.state
+        }
+    }
     val steps = listOf("Démarrage", "Téléchargement", "Traitement du fichier", "Terminé")
     val headline = when (status.state) {
         "running" -> when (stage) {
@@ -727,22 +755,8 @@ fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
                     fontSize = 20.sp
                 )
                 if (status.state == "running") {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Ring(status.percent, status.percent <= 0f || stage == 2)
-                    }
+                    DownloadStage(status, status.percent <= 0f || stage == 2)
                     Text(describe(status), color = if (status.quiet >= 20) Danger else Navy, fontWeight = FontWeight.Bold)
-                    if (status.parts.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            status.parts.forEach { value ->
-                                LinearProgressIndicator(
-                                    progress = { value },
-                                    modifier = Modifier.weight(1f).height(10.dp),
-                                    color = Blue,
-                                    trackColor = Selected
-                                )
-                            }
-                        }
-                    }
                     if (!NotificationManagerCompat.from(LocalContext.current).areNotificationsEnabled()) {
                         TextButton(onClick = actions.notifications) { Text("Activer les notifications") }
                     }
@@ -757,7 +771,7 @@ fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
                     Button(onClick = actions.stop) { Text("Arrêter") }
                 }
                 if (status.state == "done") {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Success() }
+                    Finale()
                     Text("Enregistré dans : ${status.message}", color = Navy, fontSize = 14.sp)
                     Button(onClick = actions.files, modifier = Modifier.fillMaxWidth()) { Text("Voir dans Mes fichiers") }
                     Button(onClick = actions.newDownload, modifier = Modifier.fillMaxWidth()) { Text("Nouveau téléchargement") }
