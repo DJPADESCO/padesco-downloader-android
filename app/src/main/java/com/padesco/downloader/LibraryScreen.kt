@@ -198,8 +198,8 @@ fun LibraryScreen(model: AppModel) {
                 }
                 Round(Ic.search, "Rechercher") { searching = true }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = !model.phone, onClick = { model.phone = false }, label = { Text("Téléchargés avec PDL") })
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = !model.phone, onClick = { model.phone = false }, label = { Text("Avec PDL", maxLines = 1, softWrap = false) })
                 FilterChip(
                     selected = model.phone,
                     onClick = {
@@ -210,7 +210,7 @@ fun LibraryScreen(model: AppModel) {
                             ask.launch(needed)
                         }
                     },
-                    label = { Text("Tout le téléphone") }
+                    label = { Text("Tout le téléphone", maxLines = 1, softWrap = false) }
                 )
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

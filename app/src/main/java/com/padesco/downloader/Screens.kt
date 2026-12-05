@@ -321,6 +321,32 @@ fun Header(actions: Actions) {
 }
 
 @Composable
+fun UpdateBanner(model: AppModel, running: Boolean, actions: Actions) {
+    val release = model.release ?: return
+    val percent = model.updatePercent
+    Row(
+        Modifier.fillMaxWidth().background(Blue)
+            .clickable(enabled = percent == null && !running) { actions.install() }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(Ic.download, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Text(
+            when {
+                percent != null && model.updateWaiting -> "En attente de la connexion · $percent %"
+                percent != null -> "Mise à jour : $percent %"
+                model.apk != null -> "PDL ${release.version} est prêt : touche pour installer"
+                else -> "Nouvelle version ${release.version} : touche pour mettre à jour"
+            },
+            color = Color.White,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
 fun UpdateCard(model: AppModel, running: Boolean, actions: Actions) {
     val release = model.release ?: return
     val percent = model.updatePercent
@@ -428,8 +454,6 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         if (model.analyzing && model.found.isNotEmpty()) Text(model.found, color = Color.White)
         if (model.engine.isNotEmpty()) Text(model.engine, color = Sky, fontSize = 14.sp)
         if (model.message.isNotEmpty()) Text(model.message, color = Alert, fontWeight = FontWeight.Bold)
-
-        UpdateCard(model, running, actions)
 
         if (model.interrupted) {
             Panel {

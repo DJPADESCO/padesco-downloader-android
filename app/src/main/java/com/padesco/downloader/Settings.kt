@@ -72,12 +72,6 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             Line(Ic.star2, "Mode Pro", "Haute qualité et options avancées") {
                 Switch(checked = model.mode == "pro", onCheckedChange = { actions.mode(if (it) "pro" else "simple") })
             }
-            Line(
-                Ic.refresh,
-                "Mettre à jour le moteur",
-                model.engine.ifEmpty { "Si un téléchargement échoue" },
-                onClick = if (model.ready && !running) actions.update else null
-            )
         }
         Section("Sons") {
             Line(Ic.sound, "Voix assistant") { Switch(checked = model.voice, onCheckedChange = actions.voice) }

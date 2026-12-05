@@ -9,6 +9,8 @@ import android.media.AudioManager
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -258,7 +260,7 @@ fun WatchScreen(onBack: () -> Unit) {
                     TextButton(onClick = { player?.seekForward(); touched += 1 }) { Text("+10", color = Color.White, fontSize = 16.sp) }
                     Control(Ic.forward, "Suivant") { player?.seekToNext(); touched += 1 }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Option("Vitesse ${if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()}x", speed != 1f) {
                         val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
                         speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
@@ -288,7 +290,7 @@ fun WatchScreen(onBack: () -> Unit) {
                     }
                 }
                 if (video) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Option("Pivoter", wide) {
                             wide = !wide
                             activity?.requestedOrientation =

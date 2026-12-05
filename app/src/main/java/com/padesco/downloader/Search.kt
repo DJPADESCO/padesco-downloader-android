@@ -2,6 +2,8 @@ package com.padesco.downloader
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,9 +100,9 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TopBar(model.query) { onBack() }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Finder.sources.forEach { (value, label) ->
-                FilterChip(selected = model.source == value, onClick = { model.source = value }, label = { Text(label) })
+                FilterChip(selected = model.source == value, onClick = { model.source = value }, label = { Text(label, maxLines = 1, softWrap = false) })
             }
         }
         Text("Touche un résultat pour le voir avant de télécharger. Télécharge seulement ce que tu as le droit de prendre.", color = Sky, fontSize = 13.sp)

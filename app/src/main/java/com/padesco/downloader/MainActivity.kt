@@ -164,8 +164,16 @@ fun App() {
         try {
             withContext(Dispatchers.IO) { Engine.ensureInit(context) }
             model.engine = ""
-            model.askUpdate = Engine.updateDue(context)
             model.ready = true
+            if (Engine.updateDue(context) && Errors.online(context) && DownloadState.flow.value.state != "running") {
+                withContext(Dispatchers.IO) {
+                    try {
+                        Engine.update(context, true)
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                    }
+                }
+            }
         } catch (e: Exception) {
             model.engine = "Le moteur n'a pas pu démarrer : ${e.message}"
         } finally {
@@ -482,6 +490,9 @@ fun App() {
 
     if (model.screen == "home" && !model.analyzing) Backdrop()
     Column(Modifier.fillMaxSize()) {
+        if (!model.analyzing && model.screen !in listOf("player", "watch", "photo", "sample", "settings")) {
+            UpdateBanner(model, status.state == "running", actions)
+        }
         Box(Modifier.weight(1f)) {
             Crossfade(if (model.analyzing) "analyze" else model.screen, label = "screen") { screen ->
                 when (screen) {
@@ -541,23 +552,6 @@ fun App() {
             },
             dismissButton = {
                 TextButton(onClick = { ClipState.handle(context, link) }) { Text("Non") }
-            }
-        )
-    }
-
-    if (model.askUpdate && model.screen == "home" && status.state != "running") {
-        AlertDialog(
-            onDismissRequest = { model.askUpdate = false },
-            title = { Text("Mettre à jour le moteur ?") },
-            text = { Text("PDL peut télécharger la dernière version de yt-dlp. Cela utilise ta connexion.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    model.askUpdate = false
-                    updateEngine(false)
-                }) { Text("Mettre à jour") }
-            },
-            dismissButton = {
-                TextButton(onClick = { model.askUpdate = false }) { Text("Plus tard") }
             }
         )
     }

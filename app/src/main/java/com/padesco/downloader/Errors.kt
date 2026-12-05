@@ -23,9 +23,9 @@ object Errors {
             has("429", "too many requests", "rate-limit", "rate limit") -> "Le site reçoit trop de demandes. Attends quelques minutes."
             has("404", "not available", "unavailable", "been removed", "does not exist", "deleted") ->
                 "Contenu introuvable : il a peut-être été supprimé."
-            has("403", "forbidden") -> "Le site a refusé l'accès. Mets à jour le moteur dans Réglages puis réessaie."
+            has("403", "forbidden") -> "Le site a refusé l'accès. Réessaie plus tard."
             has("drm") -> "Ce contenu est protégé et ne peut pas être téléchargé."
-            else -> "Contenu non pris en charge ou inaccessible. Mets à jour le moteur dans Réglages puis réessaie."
+            else -> "Contenu non pris en charge ou inaccessible. Réessaie plus tard."
         }
     }
 }
