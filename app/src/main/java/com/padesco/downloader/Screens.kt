@@ -112,13 +112,22 @@ class AppModel {
     var updateNote by mutableStateOf("")
     var updateWaiting by mutableStateOf(false)
     var query by mutableStateOf("")
-    var source by mutableStateOf("youtube")
+    var kind by mutableStateOf("all")
+    var webUrl by mutableStateOf("")
+    var webFrom by mutableStateOf("home")
+    var guide by mutableStateOf(false)
     var searched by mutableStateOf("")
     var searching by mutableStateOf(false)
     var searchNote by mutableStateOf("")
     var hits by mutableStateOf<List<Hit>>(emptyList())
     var hit by mutableStateOf<Hit?>(null)
     var phone by mutableStateOf(false)
+
+    fun openWeb(address: String) {
+        webUrl = address
+        webFrom = screen
+        screen = "web"
+    }
 }
 
 class Actions(
@@ -454,6 +463,11 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         if (model.analyzing && model.found.isNotEmpty()) Text(model.found, color = Color.White)
         if (model.engine.isNotEmpty()) Text(model.engine, color = Sky, fontSize = 14.sp)
         if (model.message.isNotEmpty()) Text(model.message, color = Alert, fontWeight = FontWeight.Bold)
+        if (model.message.isNotEmpty() && model.url.trim().startsWith("http", ignoreCase = true)) {
+            TextButton(onClick = { model.openWeb(model.url.trim()) }) {
+                Text("Ouvrir la page pour trouver la vidéo", color = Sky)
+            }
+        }
 
         if (model.interrupted) {
             Panel {

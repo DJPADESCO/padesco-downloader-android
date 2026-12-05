@@ -483,6 +483,7 @@ fun App() {
             "watch" -> "library"
             "photo" -> "library"
             "sample" -> "results"
+            "web" -> model.webFrom
             "privacy" -> "settings"
             else -> "home"
         }
@@ -490,7 +491,7 @@ fun App() {
 
     if (model.screen == "home" && !model.analyzing) Backdrop()
     Column(Modifier.fillMaxSize()) {
-        if (!model.analyzing && model.screen !in listOf("player", "watch", "photo", "sample", "settings")) {
+        if (!model.analyzing && model.screen !in listOf("player", "watch", "photo", "sample", "settings", "web")) {
             UpdateBanner(model, status.state == "running", actions)
         }
         Box(Modifier.weight(1f)) {
@@ -511,11 +512,16 @@ fun App() {
                         model.screen = "home"
                         analyze()
                     }
+                    "web" -> CatchScreen(model, { model.screen = model.webFrom }) { address ->
+                        model.url = address
+                        model.screen = "home"
+                        analyze()
+                    }
                     else -> HomeScreen(model, status, optimized, actions)
                 }
             }
         }
-        val full = model.screen in listOf("player", "watch", "photo", "sample")
+        val full = model.screen in listOf("player", "watch", "photo", "sample", "web")
         if (!model.analyzing && !full) {
             if (Playback.active) MiniPlayer { model.screen = "watch" }
             NavigationBar(containerColor = NavyLight) {
@@ -535,10 +541,20 @@ fun App() {
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (!context.getSharedPreferences("padesco", 0).getBoolean("guide", false)) model.guide = true
+    }
+    if (model.guide) {
+        Guide {
+            model.guide = false
+            context.getSharedPreferences("padesco", 0).edit().putBoolean("guide", true).apply()
+        }
+    }
+
     Intro()
 
     val link = clip
-    if (link != null && model.screen == "home" && link != model.url) {
+    if (link != null && !model.guide && model.screen == "home" && link != model.url) {
         AlertDialog(
             onDismissRequest = { ClipState.handle(context, link) },
             title = { Text("Utiliser le lien copié ?") },

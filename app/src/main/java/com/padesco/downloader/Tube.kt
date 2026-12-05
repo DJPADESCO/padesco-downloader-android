@@ -61,9 +61,14 @@ object Tube {
         null
     }
 
-    fun search(sound: Boolean, query: String): List<Hit> {
+    fun search(source: String, query: String): List<Hit> {
         init()
-        val service = if (sound) ServiceList.SoundCloud else ServiceList.YouTube
+        val service = when (source) {
+            "SoundCloud" -> ServiceList.SoundCloud
+            "Bandcamp" -> ServiceList.Bandcamp
+            else -> ServiceList.YouTube
+        }
+        val sound = source != "YouTube"
         val extractor = service.getSearchExtractor(query)
         extractor.fetchPage()
         return extractor.initialPage.items.filterIsInstance<StreamInfoItem>().map { item ->
@@ -73,11 +78,14 @@ object Tube {
                 item.name,
                 address,
                 listOfNotNull(
+                    source,
                     item.duration.takeIf { it > 0 }?.let { formatDuration(it.toDouble()) },
                     item.uploaderName?.ifEmpty { null }
                 ).joinToString(" · "),
                 item.thumbnails.maxByOrNull { it.height }?.url,
-                if (id != null) "https://www.youtube.com/embed/$id?autoplay=1&playsinline=1&rel=0" else address
+                if (id != null) "https://www.youtube.com/embed/$id?autoplay=1&playsinline=1&rel=0" else address,
+                sound,
+                source
             )
         }
     }

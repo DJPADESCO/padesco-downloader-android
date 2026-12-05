@@ -87,6 +87,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 )
                 UpdateCard(model, running, actions)
             }
+            Line(Ic.info, "Comment ça marche", onClick = { model.guide = true })
             Line(Ic.share, "Partager PDL", onClick = actions.shareApp)
             Line(Ic.shield, "Confidentialité", onClick = { model.screen = "privacy" })
             Line(Ic.info, "PDL ${BuildConfig.VERSION_NAME}", "© 2026 Padesco Digital Studio · GPL-3.0")
@@ -106,7 +107,7 @@ fun PrivacyScreen(model: AppModel) {
             "Pas de compte" to "PDL ne demande ni inscription, ni nom, ni numéro.",
             "Pas de publicité ni de suivi" to "L'application ne contient ni régie publicitaire ni outil de statistiques.",
             "Tes fichiers" to "Ils restent sur ton téléphone, dans Download/PADESCO Downloader. Tes autres vidéos et musiques ne sont lues que si tu l'autorises, et ne sont envoyées nulle part.",
-            "Connexions" to "PDL contacte les sites des liens que tu analyses, YouTube, SoundCloud ou Internet Archive quand tu fais une recherche, et GitHub pour les mises à jour de l'application et du moteur. Ces services voient ton adresse IP.",
+            "Connexions" to "PDL contacte les sites des liens que tu analyses, YouTube, SoundCloud, Dailymotion, Bandcamp, Internet Archive, PeerTube (par Sepia Search) et Wikimedia quand tu fais une recherche, les sites que tu ouvres dans PDL, et GitHub pour les mises à jour de l'application et du moteur. Ces services voient ton adresse IP.",
             "Presse-papiers" to "Le lien copié est lu sur ton téléphone pour te proposer de l'analyser.",
             "Historique" to "Les liens récents sont gardés sur ton téléphone. Tu peux les effacer.",
             "Voix" to "Si la voix de secours est utilisée, elle passe par le moteur vocal de ton téléphone.",

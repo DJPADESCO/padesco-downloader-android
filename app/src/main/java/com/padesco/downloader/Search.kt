@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,79 +38,184 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-data class Hit(val title: String, val url: String, val note: String, val image: String?, val embed: String)
+data class Hit(
+    val title: String,
+    val url: String,
+    val note: String,
+    val image: String?,
+    val embed: String,
+    val audio: Boolean,
+    val source: String
+)
 
 object Finder {
-    val sources = listOf("youtube" to "YouTube", "soundcloud" to "SoundCloud", "archive" to "Internet Archive")
+    val sources: List<Pair<String, (String) -> List<Hit>>> = listOf(
+        "YouTube" to { query -> Tube.search("YouTube", query) },
+        "SoundCloud" to { query -> Tube.search("SoundCloud", query) },
+        "Dailymotion" to ::dailymotion,
+        "Bandcamp" to { query -> Tube.search("Bandcamp", query) },
+        "Internet Archive" to ::archive,
+        "PeerTube" to ::peertube,
+        "Wikimedia" to ::commons
+    )
 
-    fun search(source: String, query: String): List<Hit> =
-        if (source == "archive") archive(query) else Tube.search(source == "soundcloud", query)
+    fun mix(found: Map<String, List<Hit>>): List<Hit> {
+        val lists = sources.mapNotNull { found[it.first] }
+        val longest = lists.maxOfOrNull { it.size } ?: 0
+        return (0 until longest).flatMap { index -> lists.mapNotNull { it.getOrNull(index) } }.distinctBy { it.url }
+    }
+
+    private fun encode(text: String) = URLEncoder.encode(text, "UTF-8")
+
+    private fun json(address: String): JSONObject {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.connectTimeout = 10000
+        connection.readTimeout = 20000
+        connection.setRequestProperty("User-Agent", "PDL/${BuildConfig.VERSION_NAME} (Padesco Digital Studio)")
+        try {
+            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun note(source: String, seconds: Long, author: String?): String =
+        listOfNotNull(
+            source,
+            seconds.takeIf { it > 0 }?.let { formatDuration(it.toDouble()) },
+            author?.ifEmpty { null }
+        ).joinToString(" · ")
 
     private fun archive(query: String): List<Hit> {
         val words = query.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
         if (words.isEmpty()) return emptyList()
-        val terms = URLEncoder.encode("($words) AND mediatype:(movies OR audio)", "UTF-8")
-        val address = "https://archive.org/advancedsearch.php?q=$terms&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=mediatype&rows=25&output=json"
-        val connection = URL(address).openConnection() as HttpURLConnection
-        connection.connectTimeout = 10000
-        connection.readTimeout = 20000
-        try {
-            val text = connection.inputStream.bufferedReader().use { it.readText() }
-            val docs = JSONObject(text).getJSONObject("response").getJSONArray("docs")
-            return (0 until docs.length()).map { index ->
-                val doc = docs.getJSONObject(index)
-                val id = doc.getString("identifier")
-                Hit(
-                    doc.optString("title", id),
-                    "https://archive.org/details/$id",
-                    if (doc.optString("mediatype") == "audio") "Audio" else "Vidéo",
-                    "https://archive.org/services/img/$id",
-                    "https://archive.org/embed/$id"
-                )
-            }
-        } finally {
-            connection.disconnect()
+        val terms = encode("($words) AND mediatype:(movies OR audio)")
+        val docs = json("https://archive.org/advancedsearch.php?q=$terms&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=mediatype&rows=15&output=json")
+            .getJSONObject("response").getJSONArray("docs")
+        return (0 until docs.length()).map { index ->
+            val doc = docs.getJSONObject(index)
+            val id = doc.getString("identifier")
+            Hit(
+                doc.optString("title", id),
+                "https://archive.org/details/$id",
+                "Internet Archive",
+                "https://archive.org/services/img/$id",
+                "https://archive.org/embed/$id",
+                doc.optString("mediatype") == "audio",
+                "Internet Archive"
+            )
         }
+    }
+
+    private fun dailymotion(query: String): List<Hit> {
+        val list = json("https://api.dailymotion.com/videos?search=${encode(query)}&fields=id,title,url,thumbnail_480_url,duration,owner.screenname&limit=15")
+            .getJSONArray("list")
+        return (0 until list.length()).map { index ->
+            val item = list.getJSONObject(index)
+            Hit(
+                item.optString("title"),
+                item.getString("url"),
+                note("Dailymotion", item.optLong("duration"), item.optString("owner.screenname")),
+                item.optString("thumbnail_480_url").ifEmpty { null },
+                "https://www.dailymotion.com/embed/video/" + item.getString("id"),
+                false,
+                "Dailymotion"
+            )
+        }
+    }
+
+    private fun peertube(query: String): List<Hit> {
+        val data = json("https://sepiasearch.org/api/v1/search/videos?search=${encode(query)}&count=15&nsfw=false")
+            .getJSONArray("data")
+        return (0 until data.length()).map { index ->
+            val item = data.getJSONObject(index)
+            val address = item.getString("url")
+            Hit(
+                item.optString("name"),
+                address,
+                note("PeerTube", item.optLong("duration"), item.optJSONObject("account")?.optString("displayName")),
+                item.optString("thumbnailUrl").ifEmpty { null },
+                item.optString("embedUrl").ifEmpty { address },
+                false,
+                "PeerTube"
+            )
+        }
+    }
+
+    private fun commons(query: String): List<Hit> {
+        val search = encode("filetype:audio|video $query")
+        val pages = json("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=15&gsrsearch=$search&prop=imageinfo&iiprop=url%7Cmime%7Cthumburl&iiurlwidth=320")
+            .optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+        return pages.keys().asSequence().map { pages.getJSONObject(it) }.sortedBy { it.optInt("index") }.mapNotNull { page ->
+            val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: return@mapNotNull null
+            val address = info.optString("url")
+            if (address.isEmpty()) return@mapNotNull null
+            val mime = info.optString("mime")
+            Hit(
+                page.optString("title").removePrefix("File:").substringBeforeLast('.'),
+                address,
+                "Wikimedia",
+                info.optString("thumburl").ifEmpty { null },
+                address,
+                mime.startsWith("audio") || mime == "application/ogg",
+                "Wikimedia"
+            )
+        }.toList()
     }
 }
 
 @Composable
 fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(model.query, model.source) {
-        val key = model.source + "|" + model.query
-        if (model.searched == key) return@LaunchedEffect
+    LaunchedEffect(model.query) {
+        val query = model.query
+        if (model.searched == query) return@LaunchedEffect
         model.hits = emptyList()
+        model.kind = "all"
         model.searchNote = ""
         model.searching = true
-        try {
-            val found = withContext(Dispatchers.IO) { Finder.search(model.source, model.query) }
-            model.hits = found
-            model.searched = key
-            if (found.isEmpty()) model.searchNote = "Aucun résultat. Essaie d'autres mots."
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            model.searchNote = Errors.explain(context, e)
-        } catch (e: LinkageError) {
-            model.searchNote = "La recherche n'est pas disponible sur ce téléphone."
+        val found = HashMap<String, List<Hit>>()
+        var failure: Exception? = null
+        coroutineScope {
+            Finder.sources.forEach { (name, search) ->
+                launch {
+                    try {
+                        found[name] = withContext(Dispatchers.IO) { search(query) }
+                        model.hits = Finder.mix(found)
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        failure = e
+                    } catch (e: LinkageError) {
+                    }
+                }
+            }
+        }
+        val error = failure
+        if (model.hits.isEmpty()) {
+            model.searchNote = if (error != null) Errors.explain(context, error) else "Aucun résultat. Essaie d'autres mots."
+        } else {
+            model.searched = query
         }
         model.searching = false
     }
+    val shown = model.hits.filter { model.kind == "all" || it.audio == (model.kind == "audio") }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TopBar(model.query) { onBack() }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Finder.sources.forEach { (value, label) ->
-                FilterChip(selected = model.source == value, onClick = { model.source = value }, label = { Text(label, maxLines = 1, softWrap = false) })
+            listOf("all" to "Tout", "audio" to "Chansons", "video" to "Vidéos").forEach { (value, label) ->
+                FilterChip(selected = model.kind == value, onClick = { model.kind = value }, label = { Text(label, maxLines = 1, softWrap = false) })
             }
         }
-        Text("Touche un résultat pour le voir avant de télécharger. Télécharge seulement ce que tu as le droit de prendre.", color = Sky, fontSize = 13.sp)
+        Text("Touche un résultat pour le voir. Télécharge seulement ce que tu as le droit de prendre.", color = Sky, fontSize = 13.sp)
         if (model.searching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Sky, trackColor = NavyLight)
         if (model.searchNote.isNotEmpty()) Text(model.searchNote, color = Alert)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(model.hits) { hit ->
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(shown) { hit ->
                 Row(
                     Modifier.fillMaxWidth().clickable {
                         model.hit = hit
@@ -121,9 +227,25 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                     Thumbnail(hit.image, Modifier.width(120.dp).height(70.dp))
                     Column(Modifier.weight(1f)) {
                         Text(hit.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(hit.note, color = Sky, fontSize = 12.sp, maxLines = 1)
+                        Text(hit.note, color = Sky, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+            }
+        }
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("Voir aussi sur", color = Sky, fontSize = 13.sp, maxLines = 1, softWrap = false)
+            val words = URLEncoder.encode(model.query, "UTF-8")
+            listOf(
+                "TikTok" to "https://www.tiktok.com/search?q=$words",
+                "Instagram" to "https://www.instagram.com/explore/search/keyword/?q=$words",
+                "Facebook" to "https://m.facebook.com/search/videos/?q=$words",
+                "Le web" to "https://duckduckgo.com/?q=$words"
+            ).forEach { (label, address) ->
+                OutlinedButton(onClick = { model.openWeb(address) }) { Text(label, color = Color.White, maxLines = 1, softWrap = false) }
             }
         }
     }
