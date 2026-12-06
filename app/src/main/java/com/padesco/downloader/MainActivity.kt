@@ -1,8 +1,14 @@
 package com.padesco.downloader
 
 import android.Manifest
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import androidx.annotation.RequiresApi
 import android.content.res.Configuration
 import android.util.Rational
 import android.widget.Toast
@@ -62,6 +68,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val PIP_ACTION = "com.padesco.downloader.PIP"
+private const val PIP_CODE = "pdl_pip"
+
 class MainActivity : ComponentActivity() {
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
 
@@ -75,6 +84,14 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) receive(intent)
         val bootPrefs = getSharedPreferences("padesco", 0)
         Extra.jamendoId = bootPrefs.getString("jamendoid", "") ?: ""
+        WatchPrefs.load(this)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(pipReceiver, IntentFilter(PIP_ACTION), Context.RECEIVER_NOT_EXPORTED)
+            pipListening = true
+        } else if (Build.VERSION.SDK_INT >= 26) {
+            registerReceiver(pipReceiver, IntentFilter(PIP_ACTION))
+            pipListening = true
+        }
         val crashes = if (bootPrefs.getBoolean("booting", false)) bootPrefs.getInt("crashes", 0) + 1 else 0
         bootPrefs.edit().putInt("crashes", crashes).putBoolean("booting", true).apply()
         Safe.on = crashes >= 3
@@ -123,20 +140,87 @@ class MainActivity : ComponentActivity() {
 
     private var leftAt = 0L
 
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT >= 26 && Playback.watching && Playback.video && Playback.playing &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-        ) {
-            try {
-                Playback.inPip = true
-                if (!enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())) {
-                    Playback.inPip = false
-                }
-            } catch (e: Exception) {
-                Playback.inPip = false
+    private var pipListening = false
+
+    private val pipReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.getIntExtra(PIP_CODE, 0)) {
+                1 -> Playback.skipPrevious(context)
+                2 -> Playback.toggle()
+                3 -> Playback.skipNext(context)
             }
         }
+    }
+
+    @RequiresApi(26)
+    private fun pipAction(icon: Int, title: String, code: Int): RemoteAction {
+        val send = PendingIntent.getBroadcast(
+            this,
+            code,
+            Intent(PIP_ACTION).setPackage(packageName).putExtra(PIP_CODE, code),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), title, title, send)
+    }
+
+    @RequiresApi(26)
+    private fun pipParams(): PictureInPictureParams {
+        val size = Playback.controller?.videoSize
+        val width = size?.width ?: 0
+        val height = size?.height ?: 0
+        val ratio = if (width > 0 && height > 0) (width.toDouble() / height).coerceIn(0.45, 2.3) else 16.0 / 9.0
+        val playing = Playback.playing
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
+            .setActions(
+                listOf(
+                    pipAction(R.drawable.ic_pip_previous, "Précédent", 1),
+                    pipAction(if (playing) R.drawable.ic_pip_pause else R.drawable.ic_pip_play, if (playing) "Pause" else "Lecture", 2),
+                    pipAction(R.drawable.ic_pip_next, "Suivant", 3)
+                )
+            )
+        if (Build.VERSION.SDK_INT >= 31) {
+            builder.setAutoEnterEnabled(WatchPrefs.autoPip && Playback.watching && Playback.video && playing)
+            builder.setSeamlessResizeEnabled(true)
+        }
+        return builder.build()
+    }
+
+    fun refreshPip() {
+        if (Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            try {
+                setPictureInPictureParams(pipParams())
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    fun enterPip(): Boolean {
+        if (Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            try {
+                Playback.inPip = true
+                if (enterPictureInPictureMode(pipParams())) return true
+            } catch (e: Exception) {
+            }
+            Playback.inPip = false
+        }
+        return false
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (WatchPrefs.autoPip && Playback.watching && Playback.video && Playback.playing && !Playback.inPip) enterPip()
+    }
+
+    override fun onDestroy() {
+        if (pipListening) {
+            try {
+                unregisterReceiver(pipReceiver)
+            } catch (e: Exception) {
+            }
+            pipListening = false
+        }
+        super.onDestroy()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {

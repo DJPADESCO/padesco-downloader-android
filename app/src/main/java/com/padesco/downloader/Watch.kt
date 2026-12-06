@@ -5,7 +5,9 @@ package com.padesco.downloader
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,14 +70,32 @@ private fun Control(icon: ImageVector, label: String, size: Int = 52, on: Boolea
 }
 
 @Composable
-private fun Option(text: String, on: Boolean = false, onClick: () -> Unit) {
-    Text(
-        text,
-        color = Color.White,
-        fontSize = 13.sp,
-        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) Blue else NavyLight)
-            .clickable { onClick() }.padding(horizontal = 12.dp, vertical = 8.dp)
-    )
+private fun Skip10(forward: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(52.dp).clip(CircleShape).clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            if (forward) Ic.skipForward else Ic.skipBack,
+            contentDescription = if (forward) "Avancer de 10 secondes" else "Reculer de 10 secondes",
+            tint = Color.White,
+            modifier = Modifier.size(36.dp)
+        )
+        Text("10", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun Option(text: String, on: Boolean = false, icon: ImageVector? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) Blue else NavyLight)
+            .clickable { onClick() }.padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Text(text, color = Color.White, fontSize = 13.sp)
+    }
 }
 
 @Composable
@@ -96,6 +116,7 @@ fun WatchScreen(onBack: () -> Unit) {
     var hint by remember { mutableStateOf("") }
     var touched by remember { mutableStateOf(0) }
     var buffered by remember { mutableStateOf(0) }
+    val canPip = remember { Build.VERSION.SDK_INT >= 26 && context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
     val video = Playback.video
     val item = Playback.current
 
@@ -135,6 +156,7 @@ fun WatchScreen(onBack: () -> Unit) {
         owner.lifecycle.addObserver(observer)
         onDispose {
             Playback.watching = false
+            (activity as? MainActivity)?.refreshPip()
             owner.lifecycle.removeObserver(observer)
             if (Playback.video) Playback.controller?.pause()
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -150,6 +172,9 @@ fun WatchScreen(onBack: () -> Unit) {
         } else {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
+    }
+    LaunchedEffect(Playback.playing, Playback.video, Playback.index, Playback.title, WatchPrefs.autoPip) {
+        (activity as? MainActivity)?.refreshPip()
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
@@ -280,19 +305,19 @@ fun WatchScreen(onBack: () -> Unit) {
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     Control(Ic.previous, "Précédent") {
-                        if (Playback.currentHit != null) Playback.previousHit(context) else player?.seekToPrevious()
+                        Playback.skipPrevious(context)
                         touched += 1
                     }
-                    TextButton(onClick = { player?.seekBack(); touched += 1 }) { Text("-10", color = Color.White, fontSize = 16.sp) }
+                    Skip10(false) { player?.seekBack(); touched += 1 }
                     Control(if (Playback.playing) Ic.pause else Ic.play, "Lecture", 68, true) { Playback.toggle(); touched += 1 }
-                    TextButton(onClick = { player?.seekForward(); touched += 1 }) { Text("+10", color = Color.White, fontSize = 16.sp) }
+                    Skip10(true) { player?.seekForward(); touched += 1 }
                     Control(Ic.forward, "Suivant") {
-                        if (Playback.currentHit != null) Playback.nextHit(context) else player?.seekToNext()
+                        Playback.skipNext(context)
                         touched += 1
                     }
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Option("Vitesse ${if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()}x", speed != 1f) {
+                    Option("Vitesse ${if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()}x", speed != 1f, Ic.speed) {
                         val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
                         speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
                         player?.setPlaybackSpeed(speed)
@@ -304,7 +329,8 @@ fun WatchScreen(onBack: () -> Unit) {
                             Player.REPEAT_MODE_ALL -> "Répéter tout"
                             else -> "Répéter"
                         },
-                        repeat != Player.REPEAT_MODE_OFF
+                        repeat != Player.REPEAT_MODE_OFF,
+                        Ic.repeat
                     ) {
                         repeat = when (repeat) {
                             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
@@ -314,27 +340,34 @@ fun WatchScreen(onBack: () -> Unit) {
                         player?.repeatMode = repeat
                         touched += 1
                     }
-                    Option("Aléatoire", shuffle) {
+                    Option("Aléatoire", shuffle, Ic.shuffle) {
                         shuffle = !shuffle
                         player?.shuffleModeEnabled = shuffle
                         touched += 1
                     }
+                    if (Playback.currentHit != null) {
+                        Option("À suivre", WatchPrefs.related, Ic.queue) {
+                            WatchPrefs.setRelated(context, !WatchPrefs.related)
+                            touched += 1
+                        }
+                    }
                 }
                 if (video) {
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Option("Pivoter", wide) {
+                        Option("Pivoter", wide, Ic.rotate) {
                             wide = !wide
                             activity?.requestedOrientation =
                                 if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                         }
-                        Option("Remplir", zoom) { zoom = !zoom }
-                        Option("Verrouiller") { locked = true }
+                        Option("Remplir", zoom, Ic.expand) { zoom = !zoom }
+                        Option("Verrouiller", false, Ic.lock) { locked = true }
+                        if (canPip) Option("Fenêtre", false, Ic.pip) { (activity as? MainActivity)?.enterPip() }
                     }
                 }
             }
         }
     }
-    if (!wide && !Playback.inPip) RelatedPanel(Modifier.height(260.dp))
+    if (!wide && !Playback.inPip && WatchPrefs.related) RelatedPanel(Modifier.height(260.dp))
     }
 }
 
@@ -362,15 +395,16 @@ fun PhotoScreen(model: AppModel, onBack: () -> Unit) {
 
 @Composable
 fun MiniPlayer(onOpen: () -> Unit) {
+    val context = LocalContext.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).clip(RoundedCornerShape(18.dp))
             .background(Blue).clickable { onOpen() }.padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(Playback.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Control(Ic.previous, "Précédent", 40) { Playback.controller?.seekToPrevious() }
+        Control(Ic.previous, "Précédent", 40) { Playback.skipPrevious(context) }
         Control(if (Playback.playing) Ic.pause else Ic.play, "Lecture", 40) { Playback.toggle() }
-        Control(Ic.forward, "Suivant", 40) { Playback.controller?.seekToNext() }
+        Control(Ic.forward, "Suivant", 40) { Playback.skipNext(context) }
         Control(Ic.close, "Arrêter", 40) { Playback.close() }
     }
 }

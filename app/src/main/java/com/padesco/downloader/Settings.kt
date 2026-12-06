@@ -190,6 +190,14 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 Switch(checked = model.parental, onCheckedChange = { ask = if (it) "set" else "unset" })
             }
         }
+        Section("Lecteur") {
+            Line(Ic.pip, "Fenêtre flottante automatique", "La vidéo continue dans une petite fenêtre quand tu quittes PDL (Android 8 et plus)") {
+                Switch(checked = WatchPrefs.autoPip, onCheckedChange = { WatchPrefs.setAutoPip(context, it) })
+            }
+            Line(Ic.queue, "Afficher « À suivre »", "Propositions sous les vidéos et musiques en ligne") {
+                Switch(checked = WatchPrefs.related, onCheckedChange = { WatchPrefs.setRelated(context, it) })
+            }
+        }
         Section("Sons") {
             Line(Ic.sound, "Voix assistant") { Switch(checked = model.voice, onCheckedChange = actions.voice) }
             Line(Ic.note, "Effets sonores") { Switch(checked = model.effects, onCheckedChange = actions.effects) }

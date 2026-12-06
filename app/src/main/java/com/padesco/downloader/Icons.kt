@@ -69,6 +69,17 @@ object Ic {
     val pause = make("M8 5v14M16 5v14")
     val previous = make("M19 5L9 12l10 7zM5 5v14", true)
     val forward = make("M5 5l10 7 -10 7zM19 5v14", true)
+    val skipBack = make("M3 12a9 9 0 1 0 3 -6.7M3 4v5h5")
+    val skipForward = make("M21 12a9 9 0 1 1 -3 -6.7M21 4v5h-5")
+    val queue = make("M4 6h12M4 12h8M4 18h8M15 13v6l5 -3z")
+    val down = make("M6 9l6 6 6 -6")
+    val pip = make("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1H4a1 1 0 0 1 -1 -1V6a1 1 0 0 1 1 -1M12 12h7v5h-7z")
+    val repeat = make("M17 2l4 4 -4 4M3 11v-1a4 4 0 0 1 4 -4h14M7 22l-4 -4 4 -4M21 13v1a4 4 0 0 1 -4 4H3")
+    val shuffle = make("M2 18h1.4c1.3 0 2.5 -0.6 3.3 -1.7l6.1 -8.6c0.7 -1.1 2 -1.7 3.3 -1.7H22M18 2l4 4 -4 4M2 6h1.9c1.5 0 2.9 0.9 3.6 2.2M22 18h-5.9c-1.3 0 -2.6 -0.7 -3.3 -1.8l-0.5 -0.8M18 14l4 4 -4 4")
+    val speed = make("M12 14l4 -4M3.3 17a9 9 0 1 1 17.4 0")
+    val rotate = make("M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2H7a2 2 0 0 1 -2 -2V5a2 2 0 0 1 2 -2M11 18h2")
+    val expand = make("M8 3H5a2 2 0 0 0 -2 2v3M21 8V5a2 2 0 0 0 -2 -2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2 -2v-3")
+    val lock = make("M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1H6a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1M8 11V7a4 4 0 0 1 8 0v4")
 
     fun kind(value: String): ImageVector = when (value) {
         "audio" -> note

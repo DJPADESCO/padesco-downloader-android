@@ -1,0 +1,1 @@
+Lecteur : fenêtre flottante (PiP) avec commandes, bouton À suivre, nouvelles icônes.

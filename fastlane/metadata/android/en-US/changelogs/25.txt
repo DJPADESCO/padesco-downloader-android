@@ -1,0 +1,1 @@
+Player: floating window (PiP) with controls, Up next toggle, new icons.

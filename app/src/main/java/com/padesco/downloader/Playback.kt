@@ -195,6 +195,14 @@ object Playback {
         }
     }
 
+    fun skipPrevious(context: Context) {
+        if (currentHit != null) previousHit(context) else controller?.seekToPrevious()
+    }
+
+    fun skipNext(context: Context) {
+        if (currentHit != null) nextHit(context) else controller?.seekToNext()
+    }
+
     fun retry(context: Context) {
         val hit = currentHit
         errorText = ""
