@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +119,8 @@ class AppModel {
     var webFrom by mutableStateOf("home")
     var guide by mutableStateOf(false)
     var watchFrom by mutableStateOf("library")
+    var wifiOnly by mutableStateOf(false)
+    var parental by mutableStateOf(false)
     var searched by mutableStateOf("")
     var searching by mutableStateOf(false)
     var searchNote by mutableStateOf("")
@@ -403,6 +406,7 @@ fun Panel(content: @Composable () -> Unit) {
 @Composable
 fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, actions: Actions) {
     val running = status.state == "running"
+    val waiting by DownloadState.queue.collectAsState()
     val canAnalyze = model.ready && !model.analyzing && !running
     val scroll = rememberScrollState()
     val parallax = motionEnabled(LocalContext.current)
@@ -478,7 +482,10 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                 "Comédies" to "comédie film complet",
                 "Chansons" to "musique africaine",
                 "Séries et animés" to "animé en français",
-                "Humour" to "sketch humour africain"
+                "Humour" to "sketch humour africain",
+                "Nollywood" to "nollywood film complet",
+                "Documentaires" to "documentaire complet français",
+                "Cours" to "cours complet gratuit"
             ).forEach { (label, words) ->
                 OutlinedButton(onClick = {
                     model.query = words
@@ -507,7 +514,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
 
         if (status.state != "idle") {
             val summary = when (status.state) {
-                "running" -> "Téléchargement en cours · ${status.percent.toInt()} %"
+                "running" -> "Téléchargement en cours · ${status.percent.toInt()} %" + (if (waiting.isNotEmpty()) " · ${waiting.size} en attente" else "")
                 "done" -> "Dernier téléchargement terminé"
                 "stopped" -> "Téléchargement arrêté"
                 else -> "Dernier téléchargement échoué"
@@ -766,12 +773,13 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
         }
         Button(
             onClick = actions.download,
-            enabled = enabled && (current.type != "playlist" || model.picked.isNotEmpty()),
+            enabled = model.ready && !model.preparing && (current.type != "playlist" || model.picked.isNotEmpty()),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             Text(
                 when {
                     model.preparing -> "Vérification..."
+                    running -> "Ajouter à la file d'attente"
                     current.type == "playlist" -> "Télécharger la sélection"
                     else -> "Télécharger"
                 }

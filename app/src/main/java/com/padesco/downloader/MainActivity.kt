@@ -5,6 +5,7 @@ import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.util.Rational
+import android.widget.Toast
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -146,6 +147,8 @@ fun App() {
             mode = context.getSharedPreferences("padesco", 0).getString("mode", "simple") ?: "simple"
             parts = context.getSharedPreferences("padesco", 0).getBoolean("parts", true)
             Engine.parts = parts
+            wifiOnly = context.getSharedPreferences("padesco", 0).getBoolean("wifionly", false)
+            parental = Parental.on(context)
             voice = context.getSharedPreferences("padesco", 0).getBoolean("voice", true)
             effects = context.getSharedPreferences("padesco", 0).getBoolean("fx", true)
             Voice.enabled = voice
@@ -288,6 +291,16 @@ fun App() {
             null
         }
         val request = JobRequest(model.url.trim(), current, model.choice, urls)
+        if (model.wifiOnly && Bonus.metered(context)) {
+            model.message = "Wi-Fi seulement est activé. Connecte-toi à un Wi-Fi."
+            return
+        }
+        if (DownloadState.flow.value.state == "running") {
+            DownloadState.queue.value = DownloadState.queue.value + request
+            Toast.makeText(context, "Ajouté à la file d'attente", Toast.LENGTH_SHORT).show()
+            model.screen = "home"
+            return
+        }
         scope.launch {
             model.preparing = true
             model.message = ""
@@ -319,6 +332,10 @@ fun App() {
     fun analyze() {
         val link = model.url.trim()
         if (link.isEmpty()) return
+        if (Parental.blockedAddress(context, link) || Parental.blockedText(context, link)) {
+            model.message = "Bloqué par le contrôle parental."
+            return
+        }
         if (!link.startsWith("http", ignoreCase = true)) {
             model.message = ""
             model.query = link

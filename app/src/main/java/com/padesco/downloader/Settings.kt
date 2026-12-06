@@ -16,6 +16,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +69,62 @@ fun TopBar(title: String, onBack: () -> Unit) {
 
 @Composable
 fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
-    val stats = Bonus.stats(LocalContext.current)
+    val context = LocalContext.current
+    val stats = Bonus.stats(context)
+    var ask by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    if (ask.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = {
+                ask = ""
+                code = ""
+                wrong = false
+            },
+            title = { Text(if (ask == "set") "Choisis un code à 4 chiffres" else "Entre ton code") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = {
+                            if (it.length <= 4 && it.all { c -> c.isDigit() }) code = it
+                            wrong = false
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    if (wrong) Text("Code incorrect.", color = Alert)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (code.length == 4) {
+                        if (ask == "set") {
+                            Parental.set(context, code)
+                            model.parental = true
+                            ask = ""
+                            code = ""
+                        } else if (Parental.check(context, code)) {
+                            Parental.clear(context)
+                            model.parental = false
+                            ask = ""
+                            code = ""
+                        } else {
+                            wrong = true
+                        }
+                    }
+                }) { Text("Valider") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    ask = ""
+                    code = ""
+                    wrong = false
+                }) { Text("Annuler") }
+            }
+        )
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -71,6 +136,21 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             }
             Line(Ic.star2, "Mode Pro", "Haute qualité et options avancées") {
                 Switch(checked = model.mode == "pro", onCheckedChange = { actions.mode(if (it) "pro" else "simple") })
+            }
+            Line(Ic.refresh, "Wi-Fi seulement", "Pas de téléchargement avec les données mobiles") {
+                Switch(checked = model.wifiOnly, onCheckedChange = {
+                    model.wifiOnly = it
+                    context.getSharedPreferences("padesco", 0).edit().putBoolean("wifionly", it).apply()
+                })
+            }
+        }
+        Section("Contrôle parental") {
+            Line(
+                Ic.shield,
+                "Bloquer les sites pour adultes",
+                if (model.parental) "Activé. Un code est demandé pour l'enlever." else "Choisis un code à 4 chiffres pour protéger les mineurs."
+            ) {
+                Switch(checked = model.parental, onCheckedChange = { ask = if (it) "set" else "unset" })
             }
         }
         Section("Sons") {

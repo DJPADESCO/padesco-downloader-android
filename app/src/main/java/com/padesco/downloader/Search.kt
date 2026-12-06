@@ -194,6 +194,11 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
     LaunchedEffect(model.query) {
         val query = model.query
         if (model.searched == query) return@LaunchedEffect
+        if (Parental.blockedText(context, query)) {
+            model.hits = emptyList()
+            model.searchNote = "Recherche bloquée par le contrôle parental."
+            return@LaunchedEffect
+        }
         model.hits = emptyList()
         model.kind = "all"
         model.searchNote = ""

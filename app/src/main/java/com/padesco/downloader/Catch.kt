@@ -83,6 +83,7 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
     var page by remember { mutableStateOf(model.webUrl) }
     var back by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf(false) }
+    var blocked by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     val media = remember { mutableStateListOf<String>() }
     var typed by remember { mutableStateOf(model.webUrl) }
@@ -155,11 +156,22 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
                         }
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(web: WebView, request: WebResourceRequest): Boolean {
+                                if (Parental.blockedAddress(web.context, request.url.toString())) {
+                                    blocked = true
+                                    return true
+                                }
                                 val scheme = request.url.scheme?.lowercase()
                                 return scheme != "http" && scheme != "https"
                             }
 
                             override fun onPageStarted(web: WebView, url: String, favicon: Bitmap?) {
+                                if (Parental.blockedAddress(web.context, url)) {
+                                    blocked = true
+                                    web.stopLoading()
+                                    web.loadUrl("about:blank")
+                                    return
+                                }
+                                blocked = false
                                 moved(url)
                             }
 
@@ -186,7 +198,9 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
         }
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val direct = isVideoPage(page)
-            if (locked) {
+            if (blocked) {
+                Text("Bloqué par le contrôle parental.", color = Alert)
+            } else if (locked) {
                 Text("Cette vidéo est protégée. PDL ne la télécharge pas.", color = Alert)
             } else if (direct || media.isNotEmpty()) {
                 if (open && !direct) {

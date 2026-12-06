@@ -40,6 +40,7 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            DownloadState.queue.value = emptyList()
             stopped = true
             Worker.cancelCurrent()
             return START_NOT_STICKY
@@ -55,18 +56,23 @@ class DownloadService : Service() {
         createChannels()
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Démarrage..."), type)
+        acquireWakeLock()
+        Voice.enabled = getSharedPreferences("padesco", MODE_PRIVATE).getBoolean("voice", true)
+        Voice.say(this, "debut")
+        begin(request)
+        return START_NOT_STICKY
+    }
+
+    private fun begin(request: JobRequest) {
+        DownloadState.title = request.media.title
         stopped = false
         JobStore.begin(this, request)
         DownloadState.flow.value = DownloadStatus("running", 0f, "Démarrage...")
-        acquireWakeLock()
         Meter.reset()
         label = "Démarrage..."
-        Voice.enabled = getSharedPreferences("padesco", MODE_PRIVATE).getBoolean("voice", true)
-        Voice.say(this, "debut")
         ticker?.cancel()
         ticker = scope.launch { tick() }
         job = scope.launch { work(request) }
-        return START_NOT_STICKY
     }
 
     private fun work(request: JobRequest) {
@@ -143,6 +149,13 @@ class DownloadService : Service() {
         JobStore.end(this)
         val percent = if (outcome == "done") 100f else DownloadState.flow.value.percent
         DownloadState.flow.value = DownloadStatus(outcome, percent, message)
+        val next = if (outcome == "stopped") null else DownloadState.queue.value.firstOrNull()
+        if (next != null) {
+            DownloadState.queue.value = DownloadState.queue.value.drop(1)
+            notifyResult(outcome == "done", message)
+            begin(next)
+            return
+        }
         wakeLock?.let { if (it.isHeld) it.release() }
         stopForeground(STOP_FOREGROUND_REMOVE)
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)

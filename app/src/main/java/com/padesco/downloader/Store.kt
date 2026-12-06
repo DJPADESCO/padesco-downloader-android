@@ -19,6 +19,8 @@ object DownloadState {
     val open = MutableStateFlow<String?>(null)
 
     val shared = MutableStateFlow<String?>(null)
+
+    val queue = MutableStateFlow<List<JobRequest>>(emptyList())
 }
 
 object JobStore {
