@@ -73,7 +73,14 @@ class MainActivity : ComponentActivity() {
         if (needed.isNotEmpty()) permissions.launch(needed.toTypedArray())
         DownloadState.open.value = intent?.getStringExtra("open")
         if (savedInstanceState == null) receive(intent)
-        if (BuildConfig.SELF_UPDATE) UpdateAlert.schedule(this, getSharedPreferences("padesco", 0).getBoolean("updatealerts", true))
+        val bootPrefs = getSharedPreferences("padesco", 0)
+        val crashes = if (bootPrefs.getBoolean("booting", false)) bootPrefs.getInt("crashes", 0) + 1 else 0
+        bootPrefs.edit().putInt("crashes", crashes).putBoolean("booting", true).apply()
+        Safe.on = crashes >= 3
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            bootPrefs.edit().putInt("crashes", 0).putBoolean("booting", false).apply()
+        }, 8000)
+        UpdateAlert.schedule(this, !Safe.on)
         TextSize.mode = getSharedPreferences("padesco", 0).getString("textsize", "normal") ?: "normal"
         Sfx.init(this)
         Playback.connect(this)
@@ -153,6 +160,7 @@ class MainActivity : ComponentActivity() {
         Voice.stop()
         Sfx.pause()
         leftAt = System.currentTimeMillis()
+        getSharedPreferences("padesco", 0).edit().putBoolean("booting", false).apply()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -176,6 +184,7 @@ fun App() {
             parental = Parental.on(context)
             faves = Faves.load(context)
             alerts = context.getSharedPreferences("padesco", 0).getBoolean("updatealerts", true)
+            news = context.getSharedPreferences("padesco", 0).getBoolean("newsalerts", true)
             voice = context.getSharedPreferences("padesco", 0).getBoolean("voice", true)
             effects = context.getSharedPreferences("padesco", 0).getBoolean("fx", true)
             Voice.enabled = voice
@@ -295,6 +304,12 @@ fun App() {
                 if (manual) model.updateNote = "Vérification impossible (" + (e.message ?: e.javaClass.simpleName).take(60) + ")"
             }
         }
+    }
+
+    model.recheck = { checkUpdate(true) }
+    LaunchedEffect(Unit) {
+        Status.load(context)
+        Status.refresh(context)
     }
 
     val returns by DownloadState.returns.collectAsState()
