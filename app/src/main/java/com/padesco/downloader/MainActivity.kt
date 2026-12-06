@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
         DownloadState.open.value = intent?.getStringExtra("open")
         if (savedInstanceState == null) receive(intent)
         val bootPrefs = getSharedPreferences("padesco", 0)
+        Extra.jamendoId = bootPrefs.getString("jamendoid", "") ?: ""
         val crashes = if (bootPrefs.getBoolean("booting", false)) bootPrefs.getInt("crashes", 0) + 1 else 0
         bootPrefs.edit().putInt("crashes", crashes).putBoolean("booting", true).apply()
         Safe.on = crashes >= 3

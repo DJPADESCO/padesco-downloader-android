@@ -73,7 +73,12 @@ object Finder {
         "Bandcamp" to { query -> Tube.search("Bandcamp", query) },
         "Internet Archive" to ::archive,
         "PeerTube" to ::peertube,
-        "Wikimedia" to ::commons
+        "Wikimedia" to ::commons,
+        "Podcasts" to Extra::podcasts,
+        "Audius" to Extra::audius,
+        "NASA" to Extra::nasa,
+        "Openverse" to Extra::openverse,
+        "Jamendo" to Extra::jamendo
     )
 
     fun mix(found: Map<String, List<Hit>>): List<Hit> {
@@ -92,7 +97,7 @@ object Finder {
 
     fun stream(hit: Hit): String? = when (hit.source) {
         "YouTube", "SoundCloud", "Bandcamp", "PeerTube" -> Tube.stream(hit.url, hit.audio) ?: other(hit)
-        "Wikimedia" -> hit.url
+        "Wikimedia", "NASA", "Openverse", "Podcasts", "Audius", "Jamendo" -> hit.url
         else -> other(hit)
     }
 
@@ -116,7 +121,7 @@ object Finder {
         }
     }
 
-    private fun note(source: String, seconds: Long, author: String?): String =
+    fun note(source: String, seconds: Long, author: String?): String =
         listOfNotNull(
             source,
             seconds.takeIf { it > 0 }?.let { formatDuration(it.toDouble()) },

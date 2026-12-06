@@ -75,6 +75,28 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
     var ask by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    var jamendo by remember { mutableStateOf<String?>(null) }
+    jamendo?.let { value ->
+        AlertDialog(
+            onDismissRequest = { jamendo = null },
+            title = { Text("Clé Jamendo (client_id)") },
+            text = {
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { jamendo = it.trim().take(40) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    Extra.jamendoId = value
+                    context.getSharedPreferences("padesco", 0).edit().putString("jamendoid", value).apply()
+                    jamendo = null
+                }) { Text("Enregistrer") }
+            },
+            dismissButton = { TextButton(onClick = { jamendo = null }) { Text("Annuler") } }
+        )
+    }
     if (ask.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = {
@@ -186,6 +208,11 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                     )
                 }
             }
+        }
+        Section("Sources") {
+            Line(Ic.note, "Jamendo", if (Extra.jamendoId.isEmpty()) "Ajoute ta clé gratuite pour activer la musique libre" else "Activé", onClick = {
+                jamendo = Extra.jamendoId
+            })
         }
         Section("Application") {
             if (BuildConfig.SELF_UPDATE) {

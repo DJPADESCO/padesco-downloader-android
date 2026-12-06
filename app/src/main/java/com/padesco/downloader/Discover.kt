@@ -205,6 +205,9 @@ object Discover {
         Row("Sur PeerTube", listOf("documentaire", "musique", "humour", "animation", "voyage"), { query -> Finder.peertube(query) }),
         Row("Humour", listOf("sketch humour africain", "comédie africaine sketch"), youtube),
         Row("Documentaires", listOf("documentaire complet en français", "documentaire nature complet", "documentaire histoire afrique"), youtube, watch = true),
+        Row("Podcasts", listOf("actualité afrique", "humour", "développement personnel", "football", "histoire"), { query -> Extra.podcasts(query) }),
+        Row("Musique libre", listOf("afrobeats", "chill", "jazz", "hip hop", "gospel"), { query -> Extra.audius(query) }, watch = true),
+        Row("Espace", listOf("apollo", "mars", "earth from space", "astronaut", "moon"), { query -> Extra.nasa(query) }),
         Row("Football", listOf("résumé match football", "meilleurs buts football"), youtube, watch = true),
         Row("Sur Dailymotion", listOf("clip musique", "humour", "actualité", "football"), { query -> Finder.dailymotion(query) }, watch = true)
     )
