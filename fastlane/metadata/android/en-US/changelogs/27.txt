@@ -1,0 +1,1 @@
+Settings: Sources section hidden. Safer parental code (lockout after failed tries), stricter filtering including Up next, Maintenance tools, updated privacy page.

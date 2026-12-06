@@ -149,12 +149,21 @@ object Playback {
                     emptyList()
                 }
             }
-            if (currentHit?.url == hit.url) related = found.filter { it.url != hit.url && !Sources.disabled(it.source) }
+            if (currentHit?.url == hit.url) related = found.filter { it.url != hit.url && !Sources.disabled(it.source) && !parentBlocks(appContext, it) }
         }
+    }
+
+    private fun parentBlocks(context: Context?, hit: Hit): Boolean {
+        if (context == null) return false
+        return Parental.blockedAddress(context, hit.url) || Parental.blockedText(context, hit.title)
     }
 
     fun playHit(context: Context, hit: Hit, remember: Boolean = true) {
         if (preparing) return
+        if (parentBlocks(context, hit)) {
+            errorText = "Bloqué par le contrôle parental."
+            return
+        }
         val before = currentHit
         preparing = true
         errorText = ""

@@ -37,7 +37,7 @@ object Status {
         }
         val array = json.optJSONArray("news")
         val news = try {
-            if (array == null) emptyList() else (0 until array.length()).map {
+            if (array == null) emptyList() else (0 until minOf(array.length(), 10)).map {
                 val item = array.getJSONObject(it)
                 News(item.getString("id"), item.getString("title"), item.optString("text"))
             }
@@ -46,7 +46,7 @@ object Status {
         }
         val disabled = try {
             val sources = json.optJSONArray("disabledSources")
-            if (sources == null) emptyList() else (0 until sources.length()).map { sources.optString(it).trim().lowercase() }.filter { it.isNotEmpty() }
+            if (sources == null) emptyList() else (0 until sources.length()).map { sources.optString(it).trim().lowercase() }.filter { it.isNotEmpty() }.take(50)
         } catch (e: Exception) {
             emptyList()
         }
@@ -59,7 +59,7 @@ object Status {
         connection.readTimeout = 15000
         connection.setRequestProperty("User-Agent", "PDL/" + BuildConfig.VERSION_NAME)
         return try {
-            if (connection.responseCode != 200) null else connection.inputStream.bufferedReader().use { it.readText() }
+            if (connection.responseCode != 200) null else connection.inputStream.bufferedReader().use { it.readText() }.takeIf { it.length <= 65536 }
         } finally {
             connection.disconnect()
         }

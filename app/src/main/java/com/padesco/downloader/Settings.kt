@@ -83,6 +83,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
     var ask by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    var lockNote by remember { mutableStateOf("") }
     var jamendo by remember { mutableStateOf<String?>(null) }
     jamendo?.let { value ->
         AlertDialog(
@@ -125,7 +126,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation()
                     )
-                    if (wrong) Text("Code incorrect.", color = Alert)
+                    if (wrong) Text(if (lockNote.isNotEmpty()) lockNote else "Code incorrect.", color = Alert)
                 }
             },
             confirmButton = {
@@ -143,6 +144,8 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                             code = ""
                         } else {
                             wrong = true
+                            val wait = Parental.lockedSeconds(context)
+                            lockNote = if (wait > 0L) "Trop d'essais. Réessaie dans $wait s." else ""
                         }
                     }
                 }) { Text("Valider") }
@@ -269,6 +272,28 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 jamendo = Extra.jamendoId
             })
         }
+        Section("Maintenance") {
+            var cacheNote by remember { mutableStateOf("") }
+            Line(
+                Ic.refresh,
+                "Vider le cache",
+                cacheNote.ifEmpty { if (running) "Indisponible pendant un téléchargement." else "Libère l'espace des fichiers temporaires." },
+                onClick = if (running) null else ({
+                    cacheNote = "Cache vidé : " + Maintenance.clearCache(context)
+                })
+            )
+            if (Safe.on) {
+                Line(
+                    Ic.shield,
+                    "Quitter le mode sans échec",
+                    "PDL redémarrera normalement au prochain lancement.",
+                    onClick = {
+                        context.getSharedPreferences("padesco", 0).edit().putInt("crashes", 0).apply()
+                        Safe.on = false
+                    }
+                )
+            }
+        }
         Section("Application") {
             if (BuildConfig.SELF_UPDATE) {
                 Line(
@@ -305,7 +330,7 @@ fun PrivacyScreen(model: AppModel) {
             "Pas de compte" to "PDL ne demande ni inscription, ni nom, ni numéro.",
             "Pas de publicité ni de suivi" to "L'application ne contient ni régie publicitaire ni outil de statistiques.",
             "Tes fichiers" to "Ils restent sur ton téléphone, dans Download/PADESCO Downloader. Tes autres vidéos et musiques ne sont lues que si tu l'autorises, et ne sont envoyées nulle part.",
-            "Connexions" to "PDL contacte les sites des liens que tu analyses, YouTube, SoundCloud, Dailymotion, Bandcamp, Internet Archive, PeerTube (par Sepia Search) et Wikimedia quand tu fais une recherche, les sites que tu ouvres dans PDL, et GitHub pour les mises à jour de l'application et du moteur. Ces services voient ton adresse IP.",
+            "Connexions" to "PDL contacte les sites des liens que tu analyses, YouTube, SoundCloud, Dailymotion, Bandcamp, Internet Archive, PeerTube (par Sepia Search), Wikimedia, les podcasts (annuaire iTunes d'Apple et sites des flux), Audius, NASA, Openverse et Jamendo quand tu fais une recherche, les sites que tu ouvres dans PDL, et GitHub pour les mises à jour de l'application et du moteur, les annonces et l'état des sources. Ces services voient ton adresse IP.",
             "Presse-papiers" to "Le lien copié est lu sur ton téléphone pour te proposer de l'analyser.",
             "Historique" to "Les liens récents sont gardés sur ton téléphone. Tu peux les effacer.",
             "Voix" to "Si la voix de secours est utilisée, elle passe par le moteur vocal de ton téléphone.",
