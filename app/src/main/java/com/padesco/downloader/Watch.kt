@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -93,6 +95,7 @@ fun WatchScreen(onBack: () -> Unit) {
     var wide by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf("") }
     var touched by remember { mutableStateOf(0) }
+    var buffered by remember { mutableStateOf(0) }
     val video = Playback.video
     val item = Playback.current
 
@@ -106,6 +109,7 @@ fun WatchScreen(onBack: () -> Unit) {
         while (player != null) {
             position = player.currentPosition.coerceAtLeast(0L)
             duration = player.duration.coerceAtLeast(0L)
+            buffered = player.bufferedPercentage
             delay(500)
         }
     }
@@ -148,7 +152,8 @@ fun WatchScreen(onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.weight(1f).fillMaxWidth()) {
         if (video) {
             AndroidView(
                 factory = { PlayerView(it).apply { useController = false } },
@@ -217,8 +222,28 @@ fun WatchScreen(onBack: () -> Unit) {
         if (hint.isNotEmpty()) {
             Text(hint, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).background(Color(0xCC000000)).padding(14.dp))
         }
-        if (Playback.failed) {
-            Text("Ce fichier ne peut pas être lu.", color = Alert, modifier = Modifier.align(Alignment.Center).background(Color(0xCC000000)).padding(14.dp))
+        if (Playback.preparing || (Playback.buffering && Playback.errorText.isEmpty() && !Playback.failed)) {
+            Column(
+                Modifier.align(Alignment.Center).clip(RoundedCornerShape(16.dp)).background(Color(0xCC000000)).padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(color = Sky)
+                Text(
+                    if (Playback.preparing) "Préparation du flux..." else if (buffered in 1..99) "Chargement $buffered %" else "Chargement...",
+                    color = Color.White,
+                    fontSize = 14.sp
+                )
+            }
+        }
+        if (Playback.errorText.isNotEmpty() || Playback.failed) {
+            Column(
+                Modifier.align(Alignment.Center).clip(RoundedCornerShape(16.dp)).background(Color(0xCC000000)).padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(Playback.errorText.ifEmpty { "Ce fichier ne peut pas être lu." }, color = Alert)
+                TextButton(onClick = { Playback.retry(context) }) { Text("Réessayer", color = Color.White) }
+            }
         }
         if (locked) {
             if (visible) {
@@ -254,11 +279,17 @@ fun WatchScreen(onBack: () -> Unit) {
                     }
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    Control(Ic.previous, "Précédent") { player?.seekToPrevious(); touched += 1 }
+                    Control(Ic.previous, "Précédent") {
+                        if (Playback.currentHit != null) Playback.previousHit(context) else player?.seekToPrevious()
+                        touched += 1
+                    }
                     TextButton(onClick = { player?.seekBack(); touched += 1 }) { Text("-10", color = Color.White, fontSize = 16.sp) }
                     Control(if (Playback.playing) Ic.pause else Ic.play, "Lecture", 68, true) { Playback.toggle(); touched += 1 }
                     TextButton(onClick = { player?.seekForward(); touched += 1 }) { Text("+10", color = Color.White, fontSize = 16.sp) }
-                    Control(Ic.forward, "Suivant") { player?.seekToNext(); touched += 1 }
+                    Control(Ic.forward, "Suivant") {
+                        if (Playback.currentHit != null) Playback.nextHit(context) else player?.seekToNext()
+                        touched += 1
+                    }
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Option("Vitesse ${if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()}x", speed != 1f) {
@@ -302,6 +333,8 @@ fun WatchScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+    if (!wide && !Playback.inPip) RelatedPanel(Modifier.height(260.dp))
     }
 }
 

@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.padesco.downloader
 
 import android.annotation.SuppressLint
@@ -16,6 +18,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxSize as fill
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.delay
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -80,33 +94,97 @@ fun PlayerScreen(model: AppModel, onBack: () -> Unit) {
 
 @Composable
 fun NativeVideo(url: String, headers: Map<String, String>, onDone: () -> Unit = {}, onError: () -> Unit) {
-    AndroidView(
-        factory = { context ->
-            FrameLayout(context).apply {
-                val video = VideoView(context)
-                val controller = MediaController(context)
-                controller.setAnchorView(video)
-                video.setMediaController(controller)
-                video.setVideoURI(Uri.parse(url), headers)
-                video.setOnPreparedListener { video.start() }
-                video.setOnCompletionListener { onDone() }
-                video.setOnErrorListener { _, _, _ ->
-                    onError()
-                    true
-                }
-                addView(
-                    video,
-                    FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        android.view.Gravity.CENTER
-                    )
-                )
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var tries by remember(url) { mutableStateOf(0) }
+    var failure by remember(url) { mutableStateOf("") }
+    var loading by remember(url) { mutableStateOf(true) }
+    var percent by remember(url) { mutableStateOf(0) }
+    val player = remember(url) {
+        val factory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(10000)
+            .setReadTimeoutMs(15000)
+            .setDefaultRequestProperties(headers)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
+            .build()
+            .apply {
+                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+                prepare()
+                playWhenReady = true
             }
-        },
-        onRelease = { (it.getChildAt(0) as VideoView).stopPlayback() },
-        modifier = Modifier.fillMaxSize()
-    )
+    }
+    DisposableEffect(player) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                loading = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
+                if (state == Player.STATE_ENDED) onDone()
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    tries = 0
+                    failure = ""
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (error.errorCode in 2000..2999 && tries < 3) {
+                    tries += 1
+                    failure = "Connexion perdue. Nouvelle tentative $tries/3..."
+                    handler.postDelayed({ player.prepare() }, 2000L * tries)
+                } else if (error.errorCode in 2000..2999) {
+                    failure = "Connexion impossible ou trop lente."
+                } else {
+                    failure = "Lecture impossible dans l'aperçu."
+                    onError()
+                }
+            }
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) player.pause()
+        }
+        player.addListener(listener)
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            handler.removeCallbacksAndMessages(null)
+            owner.lifecycle.removeObserver(observer)
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    LaunchedEffect(loading, player) {
+        while (loading) {
+            percent = player.bufferedPercentage
+            delay(400)
+        }
+    }
+    Box(Modifier.fill(), contentAlignment = Alignment.Center) {
+        AndroidView(
+            factory = { PlayerView(it).apply { useController = true } },
+            update = { it.player = player },
+            onRelease = { it.player = null },
+            modifier = Modifier.fill()
+        )
+        if (loading && failure.isEmpty()) {
+            Text(if (percent in 1..99) "Chargement $percent %" else "Chargement...", color = Color.White, fontSize = 14.sp)
+        }
+        if (failure.isNotEmpty()) {
+            Column(
+                Modifier.background(Color(0xCC000000)).padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(failure, color = Alert)
+                TextButton(onClick = {
+                    tries = 0
+                    failure = ""
+                    player.prepare()
+                }) { Text("Réessayer", color = Color.White) }
+            }
+        }
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")

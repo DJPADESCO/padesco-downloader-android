@@ -2,15 +2,24 @@ package com.padesco.downloader
 
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object Playback {
     var controller by mutableStateOf<MediaController?>(null)
@@ -27,6 +36,22 @@ object Playback {
         private set
     var items: List<Item> = emptyList()
         private set
+    var currentHit by mutableStateOf<Hit?>(null)
+        private set
+    var related by mutableStateOf<List<Hit>>(emptyList())
+        private set
+    var errorText by mutableStateOf("")
+        private set
+    var buffering by mutableStateOf(false)
+        private set
+    var preparing by mutableStateOf(false)
+        private set
+    private val history = ArrayList<Hit>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val handler = Handler(Looper.getMainLooper())
+    private var appContext: Context? = null
+    private var retries = 0
+    private var relinks = 0
     var watching = false
     var inPip by mutableStateOf(false)
     private var connecting = false
@@ -40,6 +65,7 @@ object Playback {
         if (controller != null || connecting) return
         connecting = true
         val app = context.applicationContext
+        appContext = app
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
         val future = MediaController.Builder(app, token).buildAsync()
         future.addListener({
@@ -49,6 +75,33 @@ object Playback {
                 ready.addListener(object : Player.Listener {
                     override fun onEvents(player: Player, events: Player.Events) {
                         refresh()
+                    }
+
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (isPlaying) {
+                            retries = 0
+                            relinks = 0
+                            errorText = ""
+                        }
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        val hit = currentHit
+                        val remote = items.firstOrNull()?.own == false
+                        if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && hit != null && relinks < 2) {
+                            relinks += 1
+                            errorText = "Lien expiré, nouvelle préparation..."
+                            appContext?.let { playHit(it, hit, false) }
+                        } else if (remote && error.errorCode in 2000..2999 && retries < 3) {
+                            retries += 1
+                            errorText = "Connexion perdue. Nouvelle tentative $retries/3..."
+                            handler.postDelayed({
+                                controller?.prepare()
+                                controller?.play()
+                            }, 2000L * retries)
+                        } else {
+                            errorText = explain(error)
+                        }
                     }
                 })
                 controller = ready
@@ -68,9 +121,98 @@ object Playback {
         title = player.currentMediaItem?.mediaMetadata?.title?.toString() ?: ""
         video = current?.kind == "video"
         failed = player.playerError != null
+        buffering = player.playbackState == Player.STATE_BUFFERING
+    }
+
+    private fun explain(error: PlaybackException): String = when (error.errorCode) {
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Connexion impossible ou trop lente."
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Le site refuse ce flux (lien expiré ou protégé)."
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "Fichier introuvable."
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "Format non pris en charge."
+        else -> "Lecture impossible (code ${error.errorCode})."
+    }
+
+    fun track(hit: Hit) {
+        currentHit = hit
+        related = emptyList()
+        scope.launch {
+            val found = withContext(Dispatchers.IO) {
+                try {
+                    Related.load(hit)
+                } catch (e: Exception) {
+                    emptyList()
+                } catch (e: LinkageError) {
+                    emptyList()
+                }
+            }
+            if (currentHit?.url == hit.url) related = found.filter { it.url != hit.url }
+        }
+    }
+
+    fun playHit(context: Context, hit: Hit, remember: Boolean = true) {
+        if (preparing) return
+        val before = currentHit
+        preparing = true
+        errorText = ""
+        scope.launch {
+            val address = withContext(Dispatchers.IO) {
+                try {
+                    Finder.stream(hit)
+                } catch (e: Exception) {
+                    null
+                } catch (e: LinkageError) {
+                    null
+                }
+            }
+            preparing = false
+            if (address == null) {
+                errorText = "Lecture impossible pour l'instant." + (if (Tube.lastError.isNotEmpty()) " (" + Tube.lastError + ")" else "")
+                return@launch
+            }
+            if (remember && before != null && before.url != hit.url) history.add(before)
+            val kind = if (hit.audio) "audio" else "video"
+            open(context, listOf(Item(Uri.parse(address), hit.title, "$kind/*", 0L, kind, false)), 0)
+            Taste.add(context, hit.title)
+            track(hit)
+        }
+    }
+
+    fun nextHit(context: Context) {
+        val next = related.firstOrNull { h -> history.none { it.url == h.url } } ?: related.firstOrNull() ?: return
+        playHit(context, next)
+    }
+
+    fun previousHit(context: Context) {
+        val last = history.removeLastOrNull()
+        if (last != null) {
+            playHit(context, last, false)
+        } else {
+            controller?.seekToPrevious()
+        }
+    }
+
+    fun retry(context: Context) {
+        val hit = currentHit
+        errorText = ""
+        retries = 0
+        relinks = 0
+        if (hit != null) {
+            playHit(context, hit, false)
+        } else {
+            controller?.prepare()
+            controller?.play()
+        }
     }
 
     fun open(context: Context, list: List<Item>, start: Int) {
+        currentHit = null
+        related = emptyList()
+        errorText = ""
+        retries = 0
         val run = {
             val player = controller
             if (player != null) {
@@ -111,6 +253,10 @@ object Playback {
         controller?.clearMediaItems()
         items = emptyList()
         title = ""
+        currentHit = null
+        related = emptyList()
+        history.clear()
+        errorText = ""
     }
 }
 

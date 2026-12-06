@@ -342,6 +342,7 @@ fun SampleScreen(model: AppModel, onBack: () -> Unit, onChoose: (String) -> Unit
                         val kind = if (hit.audio) "audio" else "video"
                         Taste.add(context, hit.title)
                         Playback.open(context, listOf(Item(Uri.parse(address), hit.title, "$kind/*", 0L, kind, false)), 0)
+                        Playback.track(hit)
                         model.watchFrom = "sample"
                         model.screen = "watch"
                     }

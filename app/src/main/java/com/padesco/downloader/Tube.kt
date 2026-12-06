@@ -121,6 +121,31 @@ object Tube {
         return null
     }
 
+    fun related(url: String): List<Hit> = try {
+        init()
+        StreamInfo.getInfo(url).relatedItems.filterIsInstance<StreamInfoItem>().map { item ->
+            Hit(
+                item.name,
+                item.url,
+                listOfNotNull(
+                    "YouTube",
+                    item.duration.takeIf { it > 0 }?.let { formatDuration(it.toDouble()) },
+                    item.uploaderName?.ifEmpty { null }
+                ).joinToString(" · "),
+                item.thumbnails.maxByOrNull { it.height }?.url,
+                item.url,
+                false,
+                "YouTube",
+                item.viewCount,
+                frAgo(item.textualUploadDate)
+            )
+        }
+    } catch (e: Exception) {
+        emptyList()
+    } catch (e: LinkageError) {
+        emptyList()
+    }
+
     fun analyze(id: String): Media? = try {
         init()
         val info = StreamInfo.getInfo("https://www.youtube.com/watch?v=$id")

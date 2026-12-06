@@ -1,0 +1,1 @@
+Lecteur : chargement avec progression, reprise automatique, erreurs claires, Précédent/Suivant et À suivre.
