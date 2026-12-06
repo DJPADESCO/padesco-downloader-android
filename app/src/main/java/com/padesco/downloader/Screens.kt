@@ -132,6 +132,7 @@ class AppModel {
     var searched by mutableStateOf("")
     var searching by mutableStateOf(false)
     var searchNote by mutableStateOf("")
+    var sourceNote by mutableStateOf("")
     var hits by mutableStateOf<List<Hit>>(emptyList())
     var hit by mutableStateOf<Hit?>(null)
     var phone by mutableStateOf(false)

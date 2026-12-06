@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 
 object Related {
     fun load(hit: Hit): List<Hit> {
+        if (Sources.disabled(hit.source)) return emptyList()
         if (hit.source == "YouTube") {
             val list = Tube.related(hit.url)
             if (list.isNotEmpty()) return list.take(15).map { if (hit.watch) it.copy(watch = true) else it }

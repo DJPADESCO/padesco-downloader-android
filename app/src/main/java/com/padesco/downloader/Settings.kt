@@ -17,9 +17,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
@@ -218,7 +223,46 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             }
         }
         Section("Sources") {
-            Line(Ic.note, "Jamendo", if (Extra.jamendoId.isEmpty()) "Ajoute ta clé gratuite pour activer la musique libre" else "Activé", onClick = {
+            val results = remember { mutableStateMapOf<String, String>() }
+            var testing by remember { mutableStateOf("") }
+            val scope = rememberCoroutineScope()
+            suspend fun runTest(name: String) {
+                results[name] = "Test en cours..."
+                results[name] = withContext(Dispatchers.IO) { Sources.test(name) }
+            }
+            Sources.testable.forEach { name ->
+                Line(
+                    Ic.note,
+                    name,
+                    results[name] ?: Sources.idle(name),
+                    onClick = if (testing.isEmpty()) ({
+                        testing = name
+                        scope.launch {
+                            try {
+                                runTest(name)
+                            } finally {
+                                testing = ""
+                            }
+                        }
+                    }) else null
+                )
+            }
+            Line(
+                Ic.refresh,
+                "Tout tester",
+                if (testing.isEmpty()) "Teste chaque source avec une requête minimale." else "Test en cours...",
+                onClick = if (testing.isEmpty()) ({
+                    testing = "all"
+                    scope.launch {
+                        try {
+                            Sources.testable.forEach { runTest(it) }
+                        } finally {
+                            testing = ""
+                        }
+                    }
+                }) else null
+            )
+            Line(Ic.note, "Clé Jamendo", if (Extra.jamendoId.isEmpty()) "Ajoute ta clé gratuite pour activer la musique libre" else "Activé", onClick = {
                 jamendo = Extra.jamendoId
             })
         }

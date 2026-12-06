@@ -1,0 +1,1 @@
+Sources : tests dans Réglages, désactivation à distance, messages clairs (quota, accès refusé, média retiré), flux Atom, podcasts téléchargeables avec le titre de l'épisode, rangée Openverse avec auteur et licence.

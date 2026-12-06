@@ -2,5 +2,6 @@
   "blocked": [],
   "recommended": "",
   "watchOnly": [],
-  "news": []
+  "news": [],
+  "disabledSources": []
 }

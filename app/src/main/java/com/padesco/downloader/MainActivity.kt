@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
         val bootPrefs = getSharedPreferences("padesco", 0)
         Extra.jamendoId = bootPrefs.getString("jamendoid", "") ?: ""
         WatchPrefs.load(this)
+        Status.load(this)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(pipReceiver, IntentFilter(PIP_ACTION), Context.RECEIVER_NOT_EXPORTED)
             pipListening = true
@@ -483,7 +484,7 @@ fun App() {
                 }
             }
             try {
-                val result = withContext(Dispatchers.IO) { Engine.analyze(link) }
+                val result = Sources.named(link, withContext(Dispatchers.IO) { Engine.analyze(link) })
                 model.seconds = (System.currentTimeMillis() - began) / 1000.0
                 model.media = result
                 model.choice = defaultChoice(result, model.mode == "pro", model.tier)

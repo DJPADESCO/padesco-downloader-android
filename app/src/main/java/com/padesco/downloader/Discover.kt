@@ -190,26 +190,27 @@ object Discover {
     var rows by mutableStateOf<List<Pair<String, List<Hit>>>>(emptyList())
     private var started = false
 
-    private class Row(val title: String, val queries: List<String>, val fetch: (String) -> List<Hit>, val shorts: Boolean = false, val watch: Boolean = false)
+    private class Row(val title: String, val queries: List<String>, val fetch: (String) -> List<Hit>, val shorts: Boolean = false, val watch: Boolean = false, val source: String = "youtube")
 
     private val youtube: (String) -> List<Hit> = { query -> Tube.search("YouTube", query) }
 
     private val pools = listOf(
         Row("Shorts", listOf("humour africain shorts", "football shorts", "danse afrobeats shorts", "astuce shorts", "comédie shorts"), { query -> Tube.search("YouTube", query, 61L) }, shorts = true),
         Row("Films", listOf("film complet en français", "film d'action complet vf", "film africain complet", "film complet comédie"), youtube, watch = true),
-        Row("Domaine public", listOf("classic film", "silent film", "western", "comedy classic", "cartoon"), { query -> Finder.archive(query).filter { !it.audio } }),
+        Row("Domaine public", listOf("classic film", "silent film", "western", "comedy classic", "cartoon"), { query -> Finder.archive(query).filter { !it.audio } }, source = "archive"),
         Row("Séries et dramas", listOf("série complète en français", "drama coréen vostfr", "drama chinois complet"), youtube, watch = true),
         Row("Animés", listOf("animé épisode complet vf", "anime episode complet vostfr", "dessin animé complet"), youtube, watch = true),
         Row("Nostalgie", listOf("Charlie Chaplin film complet", "film classique noir et blanc complet", "vieux film western complet", "dessin animé rétro complet"), youtube),
         Row("Chansons", listOf("clip officiel musique africaine", "afrobeats clip officiel", "musique togolaise clip"), youtube),
-        Row("Sur PeerTube", listOf("documentaire", "musique", "humour", "animation", "voyage"), { query -> Finder.peertube(query) }),
+        Row("Sur PeerTube", listOf("documentaire", "musique", "humour", "animation", "voyage"), { query -> Finder.peertube(query) }, source = "peertube"),
         Row("Humour", listOf("sketch humour africain", "comédie africaine sketch"), youtube),
         Row("Documentaires", listOf("documentaire complet en français", "documentaire nature complet", "documentaire histoire afrique"), youtube, watch = true),
-        Row("Podcasts", listOf("actualité afrique", "humour", "développement personnel", "football", "histoire"), { query -> Extra.podcasts(query) }),
-        Row("Musique libre", listOf("afrobeats", "chill", "jazz", "hip hop", "gospel"), { query -> Extra.audius(query) }, watch = true),
-        Row("Espace", listOf("apollo", "mars", "earth from space", "astronaut", "moon"), { query -> Extra.nasa(query) }),
+        Row("Podcasts", listOf("actualité afrique", "humour", "développement personnel", "football", "histoire"), { query -> Extra.podcasts(query) }, source = "podcasts"),
+        Row("Musique libre", listOf("afrobeats", "chill", "jazz", "hip hop", "gospel"), { query -> Extra.audius(query) }, watch = true, source = "audius"),
+        Row("Musique Creative Commons", listOf("jazz", "ambient", "piano", "chill", "acoustic", "classical"), { query -> Extra.openverse(query, true) }, source = "openverse"),
+        Row("Espace", listOf("apollo", "mars", "earth from space", "astronaut", "moon"), { query -> Extra.nasa(query) }, source = "nasa"),
         Row("Football", listOf("résumé match football", "meilleurs buts football"), youtube, watch = true),
-        Row("Sur Dailymotion", listOf("clip musique", "humour", "actualité", "football"), { query -> Finder.dailymotion(query) }, watch = true)
+        Row("Sur Dailymotion", listOf("clip musique", "humour", "actualité", "football"), { query -> Finder.dailymotion(query) }, watch = true, source = "dailymotion")
     )
 
     suspend fun load(context: Context) {
@@ -230,7 +231,7 @@ object Discover {
         } catch (e: Exception) {
         }
         if (recent) return
-        val wanted = (Taste.pick(context)?.let { listOf(Row("Pour toi", listOf(it), youtube)) } ?: emptyList()) + pools
+        val wanted = ((Taste.pick(context)?.let { listOf(Row("Pour toi", listOf(it), youtube)) } ?: emptyList()) + pools).filter { !Sources.off(it.source) }
         val results = arrayOfNulls<List<Hit>>(wanted.size)
         try {
             coroutineScope {
@@ -281,6 +282,7 @@ private fun Shelf(title: String, hits: List<Hit>, model: AppModel) {
                 Text(hit.title, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val line = hitStats(hit)
                 if (line.isNotEmpty()) Text(line, color = Sky, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (hit.source == "Openverse" || hit.source == "Podcasts" || hit.source == "Audius") Text(hit.note, color = Sky, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -309,7 +311,10 @@ fun DiscoverRows(model: AppModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { Discover.load(context) }
     if (model.faves.isNotEmpty()) Shelf("Mes favoris", model.faves, model)
-    Discover.rows.forEach { (title, hits) -> Shelf(title, hits, model) }
+    Discover.rows.forEach { (title, hits) ->
+        val shown = hits.filter { !Sources.disabled(it.source) }
+        if (shown.isNotEmpty()) Shelf(title, shown, model)
+    }
 }
 
 @Composable

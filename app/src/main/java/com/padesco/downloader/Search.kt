@@ -74,10 +74,10 @@ object Finder {
         "Internet Archive" to ::archive,
         "PeerTube" to ::peertube,
         "Wikimedia" to ::commons,
-        "Podcasts" to Extra::podcasts,
+        "Podcasts" to { query -> Extra.podcasts(query) },
         "Audius" to Extra::audius,
-        "NASA" to Extra::nasa,
-        "Openverse" to Extra::openverse,
+        "NASA" to { query -> Extra.nasa(query) },
+        "Openverse" to { query -> Extra.openverse(query) },
         "Jamendo" to Extra::jamendo
     )
 
@@ -95,10 +95,17 @@ object Finder {
         return scored.sortedByDescending { it.first }.map { it.second }.distinctBy { it.url }
     }
 
-    fun stream(hit: Hit): String? = when (hit.source) {
-        "YouTube", "SoundCloud", "Bandcamp", "PeerTube" -> Tube.stream(hit.url, hit.audio) ?: other(hit)
-        "Wikimedia", "NASA", "Openverse", "Podcasts", "Audius", "Jamendo" -> hit.url
-        else -> other(hit)
+    fun stream(hit: Hit): String? {
+        if (Sources.disabled(hit.source)) throw SourceException("disabled", 0, hit.source)
+        return when (hit.source) {
+            "YouTube", "SoundCloud", "Bandcamp", "PeerTube" -> Tube.stream(hit.url, hit.audio) ?: other(hit)
+            "NASA", "Openverse", "Podcasts", "Audius" -> {
+                Sources.probe(hit.url)
+                hit.url
+            }
+            "Wikimedia", "Jamendo" -> hit.url
+            else -> other(hit)
+        }
     }
 
     private fun other(hit: Hit): String? = try {
@@ -109,17 +116,7 @@ object Finder {
 
     private fun encode(text: String) = URLEncoder.encode(text, "UTF-8")
 
-    private fun json(address: String): JSONObject {
-        val connection = URL(address).openConnection() as HttpURLConnection
-        connection.connectTimeout = 10000
-        connection.readTimeout = 20000
-        connection.setRequestProperty("User-Agent", "PDL/${BuildConfig.VERSION_NAME} (Padesco Digital Studio)")
-        try {
-            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        } finally {
-            connection.disconnect()
-        }
-    }
+    private fun json(address: String, source: String): JSONObject = JSONObject(Sources.get(address, source, 10000, 20000))
 
     fun note(source: String, seconds: Long, author: String?): String =
         listOfNotNull(
@@ -132,7 +129,7 @@ object Finder {
         val words = query.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
         if (words.isEmpty()) return emptyList()
         val terms = encode("($words) AND mediatype:(movies OR audio)")
-        val docs = json("https://archive.org/advancedsearch.php?q=$terms&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=mediatype&fl%5B%5D=downloads&fl%5B%5D=publicdate&sort%5B%5D=downloads+desc&rows=15&output=json")
+        val docs = json("https://archive.org/advancedsearch.php?q=$terms&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=mediatype&fl%5B%5D=downloads&fl%5B%5D=publicdate&sort%5B%5D=downloads+desc&rows=15&output=json", "Internet Archive")
             .getJSONObject("response").getJSONArray("docs")
         return (0 until docs.length()).map { index ->
             val doc = docs.getJSONObject(index)
@@ -152,7 +149,7 @@ object Finder {
     }
 
     fun dailymotion(query: String): List<Hit> {
-        val list = json("https://api.dailymotion.com/videos?search=${encode(query)}&fields=id,title,url,thumbnail_480_url,duration,owner.screenname,views_total,created_time&limit=15")
+        val list = json("https://api.dailymotion.com/videos?search=${encode(query)}&fields=id,title,url,thumbnail_480_url,duration,owner.screenname,views_total,created_time&limit=15", "Dailymotion")
             .getJSONArray("list")
         return (0 until list.length()).map { index ->
             val item = list.getJSONObject(index)
@@ -171,7 +168,7 @@ object Finder {
     }
 
     fun peertube(query: String): List<Hit> {
-        val data = json("https://sepiasearch.org/api/v1/search/videos?search=${encode(query)}&count=15&nsfw=false")
+        val data = json("https://sepiasearch.org/api/v1/search/videos?search=${encode(query)}&count=15&nsfw=false", "PeerTube")
             .getJSONArray("data")
         return (0 until data.length()).map { index ->
             val item = data.getJSONObject(index)
@@ -192,7 +189,7 @@ object Finder {
 
     private fun commons(query: String): List<Hit> {
         val search = encode("filetype:audio|video $query")
-        val pages = json("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=15&gsrsearch=$search&prop=imageinfo&iiprop=url%7Cmime%7Cthumburl&iiurlwidth=320")
+        val pages = json("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=15&gsrsearch=$search&prop=imageinfo&iiprop=url%7Cmime%7Cthumburl&iiurlwidth=320", "Wikimedia")
             .optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
         return pages.keys().asSequence().map { pages.getJSONObject(it) }.sortedBy { it.optInt("index") }.mapNotNull { page ->
             val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: return@mapNotNull null
@@ -219,6 +216,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         val query = model.query
         if (model.searched == query) return@LaunchedEffect
         Taste.add(context, query)
+        model.sourceNote = ""
         if (Parental.blockedText(context, query)) {
             model.hits = emptyList()
             model.searchNote = "Recherche bloquée par le contrôle parental."
@@ -230,8 +228,9 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         model.searching = true
         val found = HashMap<String, List<Hit>>()
         var failure: Exception? = null
+        val failed = LinkedHashMap<String, String>()
         coroutineScope {
-            Finder.sources.forEach { (name, search) ->
+            Sources.active().forEach { (name, search) ->
                 launch {
                     try {
                         found[name] = withContext(Dispatchers.IO) { search(query) }
@@ -239,12 +238,14 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                     } catch (e: Exception) {
                         if (e is kotlinx.coroutines.CancellationException) throw e
                         failure = e
+                        failed[name] = Sources.reason(e)
                     } catch (e: LinkageError) {
                     }
                 }
             }
         }
         val error = failure
+        model.sourceNote = Sources.summary(failed, Finder.sources.map { it.first }.filter { Sources.disabled(it) })
         if (model.hits.isEmpty()) {
             model.searchNote = if (error != null) Errors.explain(context, error) else "Aucun résultat. Essaie d'autres mots."
         } else {
@@ -262,6 +263,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         }
         if (model.searching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Sky, trackColor = NavyLight)
         if (model.searchNote.isNotEmpty()) Text(model.searchNote, color = Alert)
+        if (model.sourceNote.isNotEmpty()) Text(model.sourceNote, color = Sky, fontSize = 13.sp)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(shown) { hit ->
                 val favorite = model.faves.any { it.url == hit.url }
@@ -310,6 +312,7 @@ fun SampleScreen(model: AppModel, onBack: () -> Unit, onChoose: (String) -> Unit
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf("") }
+    val off = Sources.disabled(hit.source)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -318,16 +321,19 @@ fun SampleScreen(model: AppModel, onBack: () -> Unit, onChoose: (String) -> Unit
         Thumbnail(hit.image, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
         Text(hit.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(hit.note, color = Sky, fontSize = 15.sp)
+        if (off) Text(Sources.sentence(hit.source, SourceException("disabled", 0, "")), color = Alert)
         if (problem.isNotEmpty()) Text(problem, color = Alert)
         Button(
             onClick = {
                 busy = true
                 problem = ""
                 scope.launch {
+                    var reason = ""
                     val address = withContext(Dispatchers.IO) {
                         try {
                             Finder.stream(hit)
                         } catch (e: Exception) {
+                            reason = Sources.sentence(hit.source, e)
                             null
                         } catch (e: LinkageError) {
                             null
@@ -336,7 +342,7 @@ fun SampleScreen(model: AppModel, onBack: () -> Unit, onChoose: (String) -> Unit
                     busy = false
                     if (address == null) {
                         val locked = hit.watch || hit.source in Status.info.watchOnly
-                        problem = (if (locked) "Lecture impossible pour l'instant. Réessaie plus tard." else "Impossible de lire ce contenu ici. Tu peux quand même le télécharger.") +
+                        problem = if (reason.isNotEmpty()) reason else (if (locked) "Lecture impossible pour l'instant. Réessaie plus tard." else "Impossible de lire ce contenu ici. Tu peux quand même le télécharger.") +
                             (if (Tube.lastError.isNotEmpty()) " (" + Tube.lastError + ")" else "")
                     } else {
                         val kind = if (hit.audio) "audio" else "video"
@@ -348,7 +354,7 @@ fun SampleScreen(model: AppModel, onBack: () -> Unit, onChoose: (String) -> Unit
                     }
                 }
             },
-            enabled = !busy,
+            enabled = !busy && !off,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
         ) {
             Text(if (busy) "Préparation du lecteur..." else if (hit.audio) "Écouter" else "Regarder", fontSize = 17.sp)
@@ -356,7 +362,10 @@ fun SampleScreen(model: AppModel, onBack: () -> Unit, onChoose: (String) -> Unit
         if (hit.watch || hit.source in Status.info.watchOnly) {
             Text("Visionnage uniquement : le téléchargement n'est pas proposé pour ce contenu.", color = Sky, fontSize = 14.sp)
         } else {
-            Button(onClick = { onChoose(hit.url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Button(onClick = {
+                Sources.hint(hit)
+                onChoose(hit.url)
+            }, enabled = !off, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text("Choisir le format et télécharger", fontSize = 17.sp)
             }
         }

@@ -12,7 +12,13 @@ import org.json.JSONObject
 
 data class News(val id: String, val title: String, val text: String)
 
-data class Info(val blocked: List<String>, val recommended: String, val watchOnly: List<String>, val news: List<News>)
+data class Info(
+    val blocked: List<String>,
+    val recommended: String,
+    val watchOnly: List<String>,
+    val news: List<News>,
+    val disabledSources: List<String> = emptyList()
+)
 
 object Safe {
     var on by mutableStateOf(false)
@@ -30,11 +36,21 @@ object Status {
             return (0 until array.length()).map { array.getString(it) }
         }
         val array = json.optJSONArray("news")
-        val news = if (array == null) emptyList() else (0 until array.length()).map {
-            val item = array.getJSONObject(it)
-            News(item.getString("id"), item.getString("title"), item.optString("text"))
+        val news = try {
+            if (array == null) emptyList() else (0 until array.length()).map {
+                val item = array.getJSONObject(it)
+                News(item.getString("id"), item.getString("title"), item.optString("text"))
+            }
+        } catch (e: Exception) {
+            emptyList()
         }
-        return Info(list("blocked"), json.optString("recommended"), list("watchOnly"), news)
+        val disabled = try {
+            val sources = json.optJSONArray("disabledSources")
+            if (sources == null) emptyList() else (0 until sources.length()).map { sources.optString(it).trim().lowercase() }.filter { it.isNotEmpty() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        return Info(list("blocked"), json.optString("recommended"), list("watchOnly"), news, disabled)
     }
 
     fun fetch(): String? {

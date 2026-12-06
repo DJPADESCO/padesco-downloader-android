@@ -149,7 +149,7 @@ object Playback {
                     emptyList()
                 }
             }
-            if (currentHit?.url == hit.url) related = found.filter { it.url != hit.url }
+            if (currentHit?.url == hit.url) related = found.filter { it.url != hit.url && !Sources.disabled(it.source) }
         }
     }
 
@@ -159,10 +159,12 @@ object Playback {
         preparing = true
         errorText = ""
         scope.launch {
+            var reason = ""
             val address = withContext(Dispatchers.IO) {
                 try {
                     Finder.stream(hit)
                 } catch (e: Exception) {
+                    reason = Sources.sentence(hit.source, e)
                     null
                 } catch (e: LinkageError) {
                     null
@@ -170,7 +172,7 @@ object Playback {
             }
             preparing = false
             if (address == null) {
-                errorText = "Lecture impossible pour l'instant." + (if (Tube.lastError.isNotEmpty()) " (" + Tube.lastError + ")" else "")
+                errorText = if (reason.isNotEmpty()) reason else "Lecture impossible pour l'instant." + (if (Tube.lastError.isNotEmpty()) " (" + Tube.lastError + ")" else "")
                 return@launch
             }
             if (remember && before != null && before.url != hit.url) history.add(before)
