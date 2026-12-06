@@ -199,7 +199,7 @@ fun LibraryScreen(model: AppModel) {
                 Round(Ic.search, "Rechercher") { searching = true }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = !model.phone, onClick = { model.phone = false }, label = { Text("Avec PDL", maxLines = 1, softWrap = false) })
+                FilterChip(selected = !model.phone, onClick = { model.phone = false }, label = { Text("Téléchargés", maxLines = 1, softWrap = false) })
                 FilterChip(
                     selected = model.phone,
                     onClick = {
@@ -217,9 +217,6 @@ fun LibraryScreen(model: AppModel) {
                 listOf("all" to "Tout", "video" to "Vidéos", "audio" to "Musique", "favorite" to "Favoris", "image" to "Images", "file" to "Autres").forEach { (value, label) ->
                     FilterChip(selected = model.filter == value, onClick = { model.filter = value }, label = { Text(label) })
                 }
-            }
-            if (!model.phone) {
-                Text("Pour voir aussi les vidéos et musiques de ton téléphone, touche « Tout le téléphone ».", color = Sky, fontSize = 15.sp)
             }
             Text(
                 "Tri : " + when (order) {
@@ -255,7 +252,7 @@ fun LibraryScreen(model: AppModel) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Preview(item, 256, ContentScale.Crop, Modifier.size(84.dp).clip(RoundedCornerShape(14.dp)))
+                    Preview(item, 256, ContentScale.Crop, Modifier.size(72.dp).clip(RoundedCornerShape(14.dp)))
                     Column(Modifier.weight(1f)) {
                         Text(cleanName(item.name), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(formatSize(item.size), color = Sky, fontSize = 14.sp)

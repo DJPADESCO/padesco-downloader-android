@@ -20,6 +20,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,7 +59,9 @@ data class Hit(
     val image: String?,
     val embed: String,
     val audio: Boolean,
-    val source: String
+    val source: String,
+    val views: Long = -1,
+    val date: String = ""
 )
 
 object Finder {
@@ -74,7 +78,7 @@ object Finder {
     fun mix(found: Map<String, List<Hit>>): List<Hit> {
         val lists = sources.mapNotNull { found[it.first] }
         val longest = lists.maxOfOrNull { it.size } ?: 0
-        return (0 until longest).flatMap { index -> lists.mapNotNull { it.getOrNull(index) } }.distinctBy { it.url }
+        return (0 until longest).flatMap { index -> lists.mapNotNull { it.getOrNull(index) } }.distinctBy { it.url }.sortedByDescending { it.views }
     }
 
     fun stream(hit: Hit): String? = when (hit.source) {
@@ -114,7 +118,7 @@ object Finder {
         val words = query.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
         if (words.isEmpty()) return emptyList()
         val terms = encode("($words) AND mediatype:(movies OR audio)")
-        val docs = json("https://archive.org/advancedsearch.php?q=$terms&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=mediatype&rows=15&output=json")
+        val docs = json("https://archive.org/advancedsearch.php?q=$terms&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=mediatype&fl%5B%5D=downloads&fl%5B%5D=publicdate&sort%5B%5D=downloads+desc&rows=15&output=json")
             .getJSONObject("response").getJSONArray("docs")
         return (0 until docs.length()).map { index ->
             val doc = docs.getJSONObject(index)
@@ -126,13 +130,15 @@ object Finder {
                 "https://archive.org/services/img/$id",
                 "https://archive.org/embed/$id",
                 doc.optString("mediatype") == "audio",
-                "Internet Archive"
+                "Internet Archive",
+                doc.optLong("downloads", -1),
+                agoIso(doc.optString("publicdate"))
             )
         }
     }
 
     private fun dailymotion(query: String): List<Hit> {
-        val list = json("https://api.dailymotion.com/videos?search=${encode(query)}&fields=id,title,url,thumbnail_480_url,duration,owner.screenname&limit=15")
+        val list = json("https://api.dailymotion.com/videos?search=${encode(query)}&fields=id,title,url,thumbnail_480_url,duration,owner.screenname,views_total,created_time&limit=15")
             .getJSONArray("list")
         return (0 until list.length()).map { index ->
             val item = list.getJSONObject(index)
@@ -143,7 +149,9 @@ object Finder {
                 item.optString("thumbnail_480_url").ifEmpty { null },
                 "https://www.dailymotion.com/embed/video/" + item.getString("id"),
                 false,
-                "Dailymotion"
+                "Dailymotion",
+                item.optLong("views_total", -1),
+                item.optLong("created_time").takeIf { it > 0 }?.let { agoSince(it) } ?: ""
             )
         }
     }
@@ -161,7 +169,9 @@ object Finder {
                 item.optString("thumbnailUrl").ifEmpty { null },
                 item.optString("embedUrl").ifEmpty { address },
                 false,
-                "PeerTube"
+                "PeerTube",
+                item.optLong("views", -1),
+                agoIso(item.optString("publishedAt"))
             )
         }
     }
@@ -235,23 +245,28 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                 FilterChip(selected = model.kind == value, onClick = { model.kind = value }, label = { Text(label, maxLines = 1, softWrap = false) })
             }
         }
-        Text("Touche un résultat pour le voir ou l'écouter. Pour Instagram ou Facebook : copie le lien dans l'application, puis colle-le dans PDL. Télécharge seulement ce que tu as le droit de prendre.", color = Sky, fontSize = 13.sp)
         if (model.searching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Sky, trackColor = NavyLight)
         if (model.searchNote.isNotEmpty()) Text(model.searchNote, color = Alert)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(shown) { hit ->
+                val favorite = model.faves.any { it.url == hit.url }
                 Row(
                     Modifier.fillMaxWidth().clickable {
                         model.hit = hit
                         model.screen = "sample"
                     },
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Thumbnail(hit.image, Modifier.width(150.dp).height(96.dp))
+                    Thumbnail(hit.image, Modifier.width(140.dp).height(88.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(hit.title, color = Color.White, fontSize = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        Text(hit.note, color = Sky, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(hit.title, color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(hit.note, color = Sky, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val line = hitStats(hit)
+                        if (line.isNotEmpty()) Text(line, color = Sky, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = { model.faves = Faves.toggle(context, hit) }) {
+                        Icon(if (favorite) Ic.starFull else Ic.star, contentDescription = "Favori", tint = if (favorite) Sky else Color.White)
                     }
                 }
             }

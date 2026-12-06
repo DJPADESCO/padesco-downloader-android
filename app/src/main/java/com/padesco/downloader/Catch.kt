@@ -232,10 +232,7 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
                 ) {
                     Text(if (direct || media.size == 1) "Télécharger" else "Télécharger (${media.size} trouvés)")
                 }
-            } else {
-                Text("Ouvre une vidéo et lance-la : le bouton Télécharger apparaîtra ici.", color = Sky, fontSize = 13.sp)
             }
-            Text("Télécharge seulement ce que tu as le droit de prendre.", color = Sky, fontSize = 11.sp)
         }
     }
 }

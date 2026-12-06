@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardOptions
@@ -156,6 +157,21 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
         Section("Sons") {
             Line(Ic.sound, "Voix assistant") { Switch(checked = model.voice, onCheckedChange = actions.voice) }
             Line(Ic.note, "Effets sonores") { Switch(checked = model.effects, onCheckedChange = actions.effects) }
+        }
+        Section("Affichage") {
+            Line(Ic.settings, "Taille du texte", "Normal garde le texte compact, même si ton téléphone est en grand.")
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("small" to "Petit", "normal" to "Normal", "large" to "Grand").forEach { (value, label) ->
+                    FilterChip(
+                        selected = TextSize.mode == value,
+                        onClick = {
+                            TextSize.mode = value
+                            context.getSharedPreferences("padesco", 0).edit().putString("textsize", value).apply()
+                        },
+                        label = { Text(label, maxLines = 1, softWrap = false) }
+                    )
+                }
+            }
         }
         Section("Application") {
             if (BuildConfig.SELF_UPDATE) {

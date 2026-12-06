@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -168,6 +169,7 @@ fun AnalyzeScreen(model: AppModel) {
         Text("${percent.toInt()} %", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Bold)
         Text(step, color = Sky, fontSize = 16.sp)
         if (model.found.isNotEmpty()) Appear(0) { Text(model.found, color = Color.White, maxLines = 2) }
+        TextButton(onClick = { model.cancelAnalyze?.invoke() }) { Text("Annuler", color = Sky, fontSize = 16.sp) }
     }
 }
 

@@ -58,6 +58,7 @@ object Ic {
     val circle = make("M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0")
     val share = make("M15 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M15 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M8.6 10.5l6.8 -4M8.6 13.5l6.8 4")
     val sound = make("M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6")
+    val home = make("M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10")
     val refresh = make("M21 12a9 9 0 1 1 -3 -6.7M21 4v5h-5")
     val shield = make("M12 3l8 3v6c0 5 -3.5 8 -8 9c-4.5 -1 -8 -4 -8 -9V6z")
     val info = make("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 11v6M12 7h0.01")

@@ -41,6 +41,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -120,6 +123,8 @@ class AppModel {
     var guide by mutableStateOf(false)
     var watchFrom by mutableStateOf("library")
     var wifiOnly by mutableStateOf(false)
+    var faves by mutableStateOf<List<Hit>>(emptyList())
+    var cancelAnalyze: (() -> Unit)? = null
     var parental by mutableStateOf(false)
     var searched by mutableStateOf("")
     var searching by mutableStateOf(false)
@@ -414,25 +419,18 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scroll)
-            .padding(horizontal = 20.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Box(Modifier.graphicsLayer {
-            if (parallax) {
-                translationY = scroll.value * .35f
-                alpha = 1f - (scroll.value / 400f).coerceIn(0f, 1f)
-            }
-        }) { Header(actions) }
-        Spacer(Modifier.height(12.dp))
-        Text("Que veux-tu télécharger ?", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Colle un lien, ou écris un titre pour le chercher.", color = Sky)
-
         OutlinedTextField(
             value = model.url,
             onValueChange = { model.url = it },
             placeholder = { Text("Lien ou titre", color = Grey) },
             singleLine = true,
             shape = RoundedCornerShape(20.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { if (canAnalyze && model.url.isNotBlank()) actions.analyze() }),
+            leadingIcon = { Icon(Ic.search, contentDescription = null, tint = Sky) },
             trailingIcon = {
                 Box(Modifier.padding(end = 6.dp)) {
                     if (model.url.isEmpty()) {
@@ -444,23 +442,35 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             },
             modifier = Modifier.fillMaxWidth()
         )
-        Button(
-            onClick = { if (model.url.isBlank()) actions.paste() else actions.analyze() },
-            enabled = canAnalyze,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth().height(56.dp)
-        ) {
-            Icon(Ic.download, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp))
-            Text(
-                when {
-                    model.analyzing -> "Analyse..."
-                    model.url.isBlank() -> "Coller un lien"
-                    model.url.trim().startsWith("http") -> "Voir les formats"
-                    else -> "Chercher"
-                },
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
+        if (model.url.isNotBlank()) {
+            Button(
+                onClick = { actions.analyze() },
+                enabled = canAnalyze,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Icon(Ic.download, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+                Text(
+                    when {
+                        model.analyzing -> "Analyse..."
+                        model.url.trim().startsWith("http") -> "Voir les formats"
+                        else -> "Chercher"
+                    },
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "YouTube" to "https://m.youtube.com",
+                "TikTok" to "https://www.tiktok.com",
+                "Facebook" to "https://m.facebook.com",
+                "Instagram" to "https://www.instagram.com",
+                "Le web" to "https://duckduckgo.com"
+            ).forEach { (label, address) ->
+                FilterChip(selected = false, onClick = { model.openWeb(address) }, label = { Text(label, maxLines = 1, softWrap = false) })
+            }
         }
 
         if (model.analyzing || model.engineBusy) {
@@ -472,25 +482,6 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         if (model.message.isNotEmpty() && model.url.trim().startsWith("http", ignoreCase = true)) {
             TextButton(onClick = { model.openWeb(model.url.trim()) }) {
                 Text("Ouvrir la page pour trouver la vidéo", color = Sky)
-            }
-        }
-
-        Text("Découvrir", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                "Films complets" to "film complet en français",
-                "Comédies" to "comédie film complet",
-                "Chansons" to "musique africaine",
-                "Séries et animés" to "animé en français",
-                "Humour" to "sketch humour africain",
-                "Nollywood" to "nollywood film complet",
-                "Documentaires" to "documentaire complet français",
-                "Cours" to "cours complet gratuit"
-            ).forEach { (label, words) ->
-                OutlinedButton(onClick = {
-                    model.query = words
-                    model.screen = "results"
-                }) { Text(label, color = Color.White, fontSize = 16.sp) }
             }
         }
 
@@ -526,6 +517,8 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                 }
             }
         }
+
+        DiscoverRows(model)
 
         if (model.recents.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -1,0 +1,1 @@
+Compact interface with 4 tabs, home shelves, views and dates, favorites, text size, cancel button.

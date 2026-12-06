@@ -85,7 +85,9 @@ object Tube {
                 item.thumbnails.maxByOrNull { it.height }?.url,
                 if (id != null) "https://www.youtube.com/embed/$id?autoplay=1&playsinline=1&rel=0" else address,
                 sound,
-                source
+                source,
+                item.viewCount,
+                frAgo(item.textualUploadDate)
             )
         }
     }

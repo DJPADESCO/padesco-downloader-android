@@ -17,6 +17,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
@@ -58,9 +72,17 @@ class MainActivity : ComponentActivity() {
         if (needed.isNotEmpty()) permissions.launch(needed.toTypedArray())
         DownloadState.open.value = intent?.getStringExtra("open")
         if (savedInstanceState == null) receive(intent)
+        TextSize.mode = getSharedPreferences("padesco", 0).getString("textsize", "normal") ?: "normal"
         Sfx.init(this)
         Playback.connect(this)
         setContent {
+            val base = LocalDensity.current
+            val scale = when (TextSize.mode) {
+                "small" -> minOf(base.fontScale, 0.9f)
+                "large" -> base.fontScale
+                else -> minOf(base.fontScale, 1.0f)
+            }
+            CompositionLocalProvider(LocalDensity provides Density(base.density, scale)) {
             MaterialTheme(
                 colorScheme = darkColorScheme(
                     primary = Blue,
@@ -73,6 +95,7 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
                     App()
                 }
+            }
             }
         }
     }
@@ -149,6 +172,7 @@ fun App() {
             Engine.parts = parts
             wifiOnly = context.getSharedPreferences("padesco", 0).getBoolean("wifionly", false)
             parental = Parental.on(context)
+            faves = Faves.load(context)
             voice = context.getSharedPreferences("padesco", 0).getBoolean("voice", true)
             effects = context.getSharedPreferences("padesco", 0).getBoolean("fx", true)
             Voice.enabled = voice
@@ -342,7 +366,7 @@ fun App() {
             model.screen = "results"
             return
         }
-        scope.launch {
+        val job = scope.launch {
             model.analyzing = true
             model.message = ""
             model.media = null
@@ -378,6 +402,11 @@ fun App() {
             } finally {
                 model.analyzing = false
             }
+        }
+        model.cancelAnalyze = {
+            job.cancel()
+            model.analyzing = false
+            model.finished = false
         }
     }
 
@@ -516,7 +545,7 @@ fun App() {
                 when (screen) {
                     "analyze" -> AnalyzeScreen(model)
                     "result" -> ResultScreen(model, status, actions)
-                    "download" -> ProgressScreen(model, status, actions)
+                    "download" -> if (status.state == "idle") IdleDownloads() else ProgressScreen(model, status, actions)
                     "player" -> PlayerScreen(model) { model.screen = "result" }
                     "library" -> LibraryScreen(model)
                     "settings" -> SettingsScreen(model, status.state == "running", actions)
@@ -544,19 +573,37 @@ fun App() {
                 model.watchFrom = "library"
                 model.screen = "watch"
             }
-            NavigationBar(containerColor = NavyLight) {
-                NavigationBarItem(
-                    selected = model.screen != "library",
-                    onClick = { model.screen = "home" },
-                    icon = { Icon(Ic.download, contentDescription = null) },
-                    label = { Text("Télécharger") }
-                )
-                NavigationBarItem(
-                    selected = model.screen == "library",
-                    onClick = { model.screen = "library" },
-                    icon = { Icon(Ic.folder, contentDescription = null) },
-                    label = { Text("Mes fichiers") }
-                )
+            Row(
+                Modifier.fillMaxWidth().background(NavyLight).navigationBarsPadding().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                listOf(
+                    Triple("home", Ic.home, "Accueil"),
+                    Triple("download", Ic.download, "Téléchargements"),
+                    Triple("library", Ic.folder, "Mes fichiers"),
+                    Triple("settings", Ic.settings, "Réglages")
+                ).forEach { (target, icon, label) ->
+                    val chosen = when (target) {
+                        "home" -> model.screen !in listOf("download", "library", "settings", "privacy")
+                        "settings" -> model.screen == "settings" || model.screen == "privacy"
+                        else -> model.screen == target
+                    }
+                    Column(
+                        Modifier.weight(1f).clickable { model.screen = target }.padding(vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(icon, contentDescription = null, tint = if (chosen) Color.White else Sky, modifier = Modifier.size(22.dp))
+                        Text(
+                            label,
+                            color = if (chosen) Color.White else Sky,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
             }
         }
     }

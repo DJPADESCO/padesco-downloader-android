@@ -1,0 +1,1 @@
+Interface compacte avec 4 onglets, accueil avec rangées de vidéos, vues et dates, favoris, taille du texte, bouton Annuler.
