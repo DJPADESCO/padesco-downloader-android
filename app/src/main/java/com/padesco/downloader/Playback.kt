@@ -139,6 +139,10 @@ object Playback {
     fun track(hit: Hit) {
         currentHit = hit
         related = emptyList()
+        if (Kids.on) {
+            related = Kids.relatedFor(hit)
+            return
+        }
         scope.launch {
             val found = withContext(Dispatchers.IO) {
                 try {

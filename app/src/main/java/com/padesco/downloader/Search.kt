@@ -103,7 +103,7 @@ object Finder {
                 Sources.probe(hit.url)
                 hit.url
             }
-            "Wikimedia", "Jamendo" -> hit.url
+            "Wikimedia", "Jamendo", "Local" -> hit.url
             else -> other(hit)
         }
     }
@@ -233,7 +233,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
             Sources.active().forEach { (name, search) ->
                 launch {
                     try {
-                        found[name] = withContext(Dispatchers.IO) { search(query) }
+                        found[name] = withContext(Dispatchers.IO) { search(query) }.filter { !Parental.blockedHit(context, it.url, it.title) }
                         model.hits = Finder.mix(found)
                     } catch (e: Exception) {
                         if (e is kotlinx.coroutines.CancellationException) throw e
@@ -288,7 +288,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                 }
             }
         }
-        Row(
+        if (!Kids.on) Row(
             Modifier.horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)

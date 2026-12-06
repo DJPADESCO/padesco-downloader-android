@@ -138,6 +138,10 @@ class AppModel {
     var phone by mutableStateOf(false)
 
     fun openWeb(address: String) {
+        if (Kids.on && !Kids.allowsWeb(address)) {
+            message = "Navigateur désactivé en mode Kids."
+            return
+        }
         webUrl = address
         webFrom = screen
         screen = "web"
@@ -470,7 +474,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                 )
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!Kids.on) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 "YouTube" to "https://m.youtube.com",
                 "TikTok" to "https://www.tiktok.com",
@@ -488,7 +492,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         if (model.analyzing && model.found.isNotEmpty()) Text(model.found, color = Color.White)
         if (model.engine.isNotEmpty()) Text(model.engine, color = Sky, fontSize = 14.sp)
         if (model.message.isNotEmpty()) Text(model.message, color = Alert, fontWeight = FontWeight.Bold)
-        if (model.message.isNotEmpty() && model.url.trim().startsWith("http", ignoreCase = true)) {
+        if (!Kids.on && model.message.isNotEmpty() && model.url.trim().startsWith("http", ignoreCase = true)) {
             TextButton(onClick = { model.openWeb(model.url.trim()) }) {
                 Text("Ouvrir la page pour trouver la vidéo", color = Sky)
             }

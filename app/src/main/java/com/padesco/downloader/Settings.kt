@@ -84,6 +84,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
     var code by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
     var lockNote by remember { mutableStateOf("") }
+    var kidsNote by remember { mutableStateOf("") }
     var jamendo by remember { mutableStateOf<String?>(null) }
     jamendo?.let { value ->
         AlertDialog(
@@ -138,8 +139,13 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                             ask = ""
                             code = ""
                         } else if (Parental.check(context, code)) {
-                            Parental.clear(context)
-                            model.parental = false
+                            if (ask == "kidsoff") {
+                                Kids.disable(context)
+                            } else {
+                                Parental.clear(context)
+                                model.parental = false
+                                Kids.disable(context)
+                            }
                             ask = ""
                             code = ""
                         } else {
@@ -200,6 +206,29 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             ) {
                 Switch(checked = model.parental, onCheckedChange = { ask = if (it) "set" else "unset" })
             }
+        }
+        Section("PDL Kids") {
+            Line(
+                Ic.shield,
+                "Mode Kids",
+                if (Kids.on) "Activé. Filtrage renforcé, sans navigateur web. Le code parental est demandé pour l'enlever." else "Espace enfant séparé : contenus validés par un parent, sans navigateur. Demande d'abord un code parental."
+            ) {
+                Switch(checked = Kids.on, onCheckedChange = {
+                    if (it) {
+                        kidsNote = if (Kids.enable(context)) {
+                            Playback.close()
+                            model.screen = "home"
+                            ""
+                        } else {
+                            "Active d'abord le contrôle parental (code à 4 chiffres)."
+                        }
+                    } else {
+                        kidsNote = ""
+                        ask = "kidsoff"
+                    }
+                })
+            }
+            if (kidsNote.isNotEmpty()) Text(kidsNote, color = Alert)
         }
         Section("Lecteur") {
             Line(Ic.pip, "Fenêtre flottante automatique", "La vidéo continue dans une petite fenêtre quand tu quittes PDL (Android 8 et plus)") {
@@ -332,6 +361,7 @@ fun PrivacyScreen(model: AppModel) {
             "Tes fichiers" to "Ils restent sur ton téléphone, dans Download/PADESCO Downloader. Tes autres vidéos et musiques ne sont lues que si tu l'autorises, et ne sont envoyées nulle part.",
             "Connexions" to "PDL contacte les sites des liens que tu analyses, YouTube, SoundCloud, Dailymotion, Bandcamp, Internet Archive, PeerTube (par Sepia Search), Wikimedia, les podcasts (annuaire iTunes d'Apple et sites des flux), Audius, NASA, Openverse et Jamendo quand tu fais une recherche, les sites que tu ouvres dans PDL, et GitHub pour les mises à jour de l'application et du moteur, les annonces et l'état des sources. Ces services voient ton adresse IP.",
             "Presse-papiers" to "Le lien copié est lu sur ton téléphone pour te proposer de l'analyser.",
+            "PDL Kids" to "La liste des contenus validés par les parents, l'âge choisi et les mots bloqués restent sur ton téléphone. En mode Kids, PDL contacte les sources que le parent a choisies et Project Gutenberg (livres) pour afficher des contenus.",
             "Historique" to "Les liens récents sont gardés sur ton téléphone. Tu peux les effacer.",
             "Voix" to "Si la voix de secours est utilisée, elle passe par le moteur vocal de ton téléphone.",
             "Responsabilité" to "Télécharge seulement les contenus que tu as le droit de télécharger."

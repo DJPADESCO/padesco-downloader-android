@@ -268,6 +268,7 @@ fun App() {
             Engine.parts = parts
             wifiOnly = context.getSharedPreferences("padesco", 0).getBoolean("wifionly", false)
             parental = Parental.on(context)
+            Kids.load(context)
             faves = Faves.load(context)
             alerts = context.getSharedPreferences("padesco", 0).getBoolean("updatealerts", true)
             news = context.getSharedPreferences("padesco", 0).getBoolean("newsalerts", true)
@@ -458,6 +459,7 @@ fun App() {
     }
 
     fun analyze() {
+        if (Kids.on) return
         val link = model.url.trim()
         if (link.isEmpty()) return
         if (Parental.blockedAddress(context, link) || Parental.blockedText(context, link)) {
@@ -637,6 +639,11 @@ fun App() {
             "privacy" -> "settings"
             else -> "home"
         }
+    }
+
+    if (Kids.on) {
+        KidsApp(model)
+        return
     }
 
     if (model.screen == "home" && !model.analyzing) Backdrop()

@@ -284,7 +284,7 @@ fun WatchScreen(onBack: () -> Unit) {
             ) {
                 Control(Ic.back, "Retour", 44) { onBack() }
                 Text(Playback.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (item != null) Control(Ic.share, "Envoyer", 44) { Library.share(context, item) }
+                if (item != null && !Kids.on) Control(Ic.share, "Envoyer", 44) { Library.share(context, item) }
             }
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(12.dp),

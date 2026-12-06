@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -79,6 +80,7 @@ private fun isVideoPage(address: String): Boolean {
 @Composable
 fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Unit) {
     val owner = LocalLifecycleOwner.current
+    val ctx = LocalContext.current
     var view by remember { mutableStateOf<WebView?>(null) }
     var page by remember { mutableStateOf(model.webUrl) }
     var back by remember { mutableStateOf(false) }
@@ -123,7 +125,9 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = {
                     val text = typed.trim()
-                    if (text.isNotEmpty()) {
+                    if (text.isNotEmpty() && (Parental.blockedText(ctx, text) || Parental.blockedAddress(ctx, text))) {
+                        blocked = true
+                    } else if (text.isNotEmpty()) {
                         val go = when {
                             text.startsWith("http://", true) || text.startsWith("https://", true) -> text
                             text.contains('.') && !text.contains(' ') -> "https://$text"

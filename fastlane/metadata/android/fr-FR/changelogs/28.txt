@@ -1,0 +1,1 @@
+PDL Kids : espace enfant séparé avec contenus validés par les parents, tranches d'âge, catégories (vidéos, films, shorts, musique, histoires, images, éducatif, livres), recherche adaptée, espace parent et filtrage renforcé. Filtrage de la recherche et du navigateur intégré terminé.
