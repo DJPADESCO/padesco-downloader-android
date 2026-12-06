@@ -132,30 +132,107 @@ fun agoIso(text: String): String = try {
     text.take(4)
 }
 
+object HitJson {
+    fun encode(hits: List<Hit>): JSONArray {
+        val array = JSONArray()
+        hits.forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("title", item.title)
+                    .put("url", item.url)
+                    .put("note", item.note)
+                    .put("image", item.image ?: "")
+                    .put("embed", item.embed)
+                    .put("audio", item.audio)
+                    .put("source", item.source)
+                    .put("views", item.views)
+                    .put("date", item.date)
+                    .put("watch", item.watch)
+            )
+        }
+        return array
+    }
+
+    fun decode(array: JSONArray): List<Hit> = (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        Hit(
+            item.getString("title"),
+            item.getString("url"),
+            item.optString("note"),
+            item.optString("image").ifEmpty { null },
+            item.optString("embed"),
+            item.optBoolean("audio"),
+            item.optString("source"),
+            item.optLong("views", -1),
+            item.optString("date"),
+            item.optBoolean("watch")
+        )
+    }
+}
+
+object Taste {
+    private fun prefs(context: Context) = context.getSharedPreferences("padesco", Context.MODE_PRIVATE)
+
+    private fun all(context: Context): List<String> =
+        (prefs(context).getString("taste", "") ?: "").split("\n").filter { it.isNotBlank() }
+
+    fun add(context: Context, text: String) {
+        val clean = text.replace(Regex("\\s+"), " ").trim().take(60)
+        if (clean.length < 3 || clean.startsWith("http")) return
+        val list = listOf(clean) + all(context).filter { it != clean }
+        prefs(context).edit().putString("taste", list.take(8).joinToString("\n")).apply()
+    }
+
+    fun pick(context: Context): String? = all(context).randomOrNull()
+}
+
 object Discover {
     var rows by mutableStateOf<List<Pair<String, List<Hit>>>>(emptyList())
     private var started = false
 
     private val pools = listOf(
+        "Shorts" to listOf("humour africain shorts", "football shorts", "danse afrobeats shorts", "astuce shorts", "comédie shorts"),
         "Films" to listOf("film complet en français", "film d'action complet vf", "film africain complet", "film complet comédie"),
         "Séries et dramas" to listOf("série complète en français", "drama coréen vostfr", "drama chinois complet"),
         "Animés" to listOf("animé épisode complet vf", "anime episode complet vostfr", "dessin animé complet"),
         "Nostalgie" to listOf("Charlie Chaplin film complet", "film classique noir et blanc complet", "vieux film western complet", "dessin animé rétro complet"),
         "Chansons" to listOf("clip officiel musique africaine", "afrobeats clip officiel", "musique togolaise clip"),
-        "Humour" to listOf("sketch humour africain", "comédie africaine sketch")
+        "Humour" to listOf("sketch humour africain", "comédie africaine sketch"),
+        "Documentaires" to listOf("documentaire complet en français", "documentaire nature complet", "documentaire histoire afrique"),
+        "Football" to listOf("résumé match football", "meilleurs buts football")
     )
 
-    suspend fun load() {
+    private val watchRows = setOf("Films", "Séries et dramas", "Animés", "Documentaires", "Football")
+
+    suspend fun load(context: Context) {
         if (started || Safe.on) return
         started = true
-        val results = arrayOfNulls<List<Hit>>(pools.size)
+        val prefs = context.getSharedPreferences("padesco", Context.MODE_PRIVATE)
+        var recent = false
+        try {
+            val saved = JSONObject(prefs.getString("discover", "{}") ?: "{}")
+            val array = saved.optJSONArray("rows")
+            if (array != null && array.length() > 0) {
+                rows = (0 until array.length()).map {
+                    val item = array.getJSONObject(it)
+                    item.getString("title") to HitJson.decode(item.getJSONArray("hits"))
+                }
+                recent = System.currentTimeMillis() - saved.optLong("t") < 3L * 3600L * 1000L
+            }
+        } catch (e: Exception) {
+        }
+        if (recent) return
+        val wanted = (Taste.pick(context)?.let { listOf("Pour toi" to listOf(it)) } ?: emptyList()) + pools
+        val results = arrayOfNulls<List<Hit>>(wanted.size)
         try {
             coroutineScope {
-                pools.forEachIndexed { index, pool ->
+                wanted.forEachIndexed { index, pool ->
                     launch {
+                        val shorts = pool.first == "Shorts"
                         val hits = withContext(Dispatchers.IO) {
                             try {
-                                Tube.search("YouTube", pool.second.random()).take(12)
+                                val queries = if (shorts) pool.second.shuffled().take(2) else listOf(pool.second.random())
+                                queries.flatMap { Tube.search("YouTube", it, if (shorts) 61L else 0L) }.distinctBy { it.url }.take(14)
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -164,10 +241,16 @@ object Discover {
                                 emptyList()
                             }
                         }
-                        results[index] = if (pool.first in listOf("Films", "Séries et dramas", "Animés")) hits.map { it.copy(watch = true) } else hits
-                        rows = pools.indices.mapNotNull { i -> results[i]?.takeIf { it.isNotEmpty() }?.let { pools[i].first to it } }
+                        results[index] = if (pool.first in watchRows) hits.map { it.copy(watch = true) } else hits
+                        rows = wanted.indices.mapNotNull { i -> results[i]?.takeIf { it.isNotEmpty() }?.let { wanted[i].first to it } }
+                        hits.take(6).forEach { hit -> hit.image?.let { address -> launch { loadThumb(address) } } }
                     }
                 }
+            }
+            if (rows.isNotEmpty()) {
+                val array = JSONArray()
+                rows.forEach { (title, hits) -> array.put(JSONObject().put("title", title).put("hits", HitJson.encode(hits))) }
+                prefs.edit().putString("discover", JSONObject().put("t", System.currentTimeMillis()).put("rows", array).toString()).apply()
             }
         } finally {
             if (rows.isEmpty()) started = false
@@ -216,7 +299,8 @@ fun StatusNotice(model: AppModel) {
 @Composable
 fun DiscoverRows(model: AppModel) {
     StatusNotice(model)
-    LaunchedEffect(Unit) { Discover.load() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { Discover.load(context) }
     if (model.faves.isNotEmpty()) Shelf("Mes favoris", model.faves, model)
     Discover.rows.forEach { (title, hits) -> Shelf(title, hits, model) }
 }

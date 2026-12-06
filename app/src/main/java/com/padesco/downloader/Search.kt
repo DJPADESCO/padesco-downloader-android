@@ -205,6 +205,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
     LaunchedEffect(model.query) {
         val query = model.query
         if (model.searched == query) return@LaunchedEffect
+        Taste.add(context, query)
         if (Parental.blockedText(context, query)) {
             model.hits = emptyList()
             model.searchNote = "Recherche bloquée par le contrôle parental."
@@ -321,9 +322,12 @@ fun SampleScreen(model: AppModel, onBack: () -> Unit, onChoose: (String) -> Unit
                     }
                     busy = false
                     if (address == null) {
-                        problem = "Impossible de lire ce contenu ici. Tu peux quand même le télécharger."
+                        val locked = hit.watch || hit.source in Status.info.watchOnly
+                        problem = (if (locked) "Lecture impossible pour l'instant. Réessaie plus tard." else "Impossible de lire ce contenu ici. Tu peux quand même le télécharger.") +
+                            (if (Tube.lastError.isNotEmpty()) " (" + Tube.lastError + ")" else "")
                     } else {
                         val kind = if (hit.audio) "audio" else "video"
+                        Taste.add(context, hit.title)
                         Playback.open(context, listOf(Item(Uri.parse(address), hit.title, "$kind/*", 0L, kind, false)), 0)
                         model.watchFrom = "sample"
                         model.screen = "watch"

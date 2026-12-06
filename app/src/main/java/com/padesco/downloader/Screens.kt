@@ -282,27 +282,32 @@ fun Chips(title: String, options: List<Pair<String, String>>, selected: String, 
     }
 }
 
+private val thumbCache = android.util.LruCache<String, ImageBitmap>(100)
+
+suspend fun loadThumb(url: String): ImageBitmap? {
+    thumbCache.get(url)?.let { return it }
+    return withContext(Dispatchers.IO) {
+        try {
+            if (!UrlGuard.isPublic(url)) {
+                null
+            } else {
+                val connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 10000
+                connection.readTimeout = 15000
+                val options = BitmapFactory.Options()
+                options.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                connection.inputStream.use { BitmapFactory.decodeStream(it, null, options)?.asImageBitmap() }?.also { thumbCache.put(url, it) }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
+
 @Composable
 fun Thumbnail(url: String?, modifier: Modifier) {
-    val bitmap by produceState<ImageBitmap?>(null, url) {
-        value = if (url == null) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                try {
-                    if (!UrlGuard.isPublic(url)) {
-                        null
-                    } else {
-                        val connection = URL(url).openConnection() as HttpURLConnection
-                        connection.connectTimeout = 10000
-                        connection.readTimeout = 15000
-                        connection.inputStream.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-                    }
-                } catch (e: Exception) {
-                    null
-                }
-            }
-        }
+    val bitmap by produceState<ImageBitmap?>(url?.let { thumbCache.get(it) }, url) {
+        value = if (url == null) null else loadThumb(url)
     }
     Box(
         modifier = modifier.clip(RoundedCornerShape(14.dp)).background(NavyLight),

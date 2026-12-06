@@ -44,6 +44,9 @@ object Tube {
     @Volatile
     private var ready = false
 
+    @Volatile
+    var lastError = ""
+
     @Synchronized
     private fun init() {
         if (ready) return
@@ -61,7 +64,7 @@ object Tube {
         null
     }
 
-    fun search(source: String, query: String): List<Hit> {
+    fun search(source: String, query: String, maxSeconds: Long = 0L): List<Hit> {
         init()
         val service = when (source) {
             "SoundCloud" -> ServiceList.SoundCloud
@@ -71,7 +74,7 @@ object Tube {
         val sound = source != "YouTube"
         val extractor = service.getSearchExtractor(query)
         extractor.fetchPage()
-        return extractor.initialPage.items.filterIsInstance<StreamInfoItem>().map { item ->
+        return extractor.initialPage.items.filterIsInstance<StreamInfoItem>().filter { maxSeconds <= 0L || it.duration in 1..maxSeconds }.map { item ->
             val address = item.url
             val id = if (sound) null else youtubeId(address)
             Hit(
@@ -92,20 +95,30 @@ object Tube {
         }
     }
 
-    fun stream(url: String, audio: Boolean): String? = try {
-        init()
-        val info = StreamInfo.getInfo(url)
-        if (audio) {
-            info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-                .maxByOrNull { it.averageBitrate }?.content
-        } else {
-            info.videoStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.height <= 720 }
-                .maxByOrNull { it.height }?.content
+    fun stream(url: String, audio: Boolean): String? {
+        var failure = ""
+        repeat(2) {
+            try {
+                init()
+                val info = StreamInfo.getInfo(url)
+                val found = if (audio) {
+                    info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                        .maxByOrNull { it.averageBitrate }?.content
+                } else {
+                    info.videoStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.height <= 720 }
+                        .maxByOrNull { it.height }?.content
+                        ?: info.hlsUrl?.takeIf { it.isNotEmpty() }
+                }
+                if (found != null) return found
+                failure = "aucun flux lisible"
+            } catch (e: Exception) {
+                failure = e.javaClass.simpleName + " " + (e.message ?: "").take(60)
+            } catch (e: LinkageError) {
+                failure = e.javaClass.simpleName
+            }
         }
-    } catch (e: Exception) {
-        null
-    } catch (e: LinkageError) {
-        null
+        lastError = failure
+        return null
     }
 
     fun analyze(id: String): Media? = try {
