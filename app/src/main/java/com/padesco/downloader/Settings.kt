@@ -42,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+// Section publique « Sources » masquée (tests, « Tout tester », clé Jamendo). Code et intégrations conservés.
+private const val SHOW_SOURCES_SETTINGS = false
+
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Text(title, color = Color.White, fontWeight = FontWeight.Bold)
@@ -222,7 +225,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 }
             }
         }
-        Section("Sources") {
+        if (SHOW_SOURCES_SETTINGS) Section("Sources") {
             val results = remember { mutableStateMapOf<String, String>() }
             var testing by remember { mutableStateOf("") }
             val scope = rememberCoroutineScope()
