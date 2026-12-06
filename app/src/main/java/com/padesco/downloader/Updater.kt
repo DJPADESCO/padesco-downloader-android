@@ -19,8 +19,84 @@ data class Release(val version: String, val url: String, val size: Long = 0L, va
 object Updater {
     private const val LATEST = "https://api.github.com/repos/DJPADESCO/padesco-downloader-android/releases/latest"
 
+    private const val SITE = "https://github.com/DJPADESCO/padesco-downloader-android/releases"
+
     fun check(context: Context): Release? {
+        return try {
+            viaApi(context)
+        } catch (first: Exception) {
+            try {
+                viaWeb(context)
+            } catch (second: Exception) {
+                throw IOException((first.message ?: first.javaClass.simpleName) + " / " + (second.message ?: second.javaClass.simpleName))
+            }
+        }
+    }
+
+    private fun reach(address: String): Long {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.connectTimeout = 10000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("User-Agent", "PDL/" + BuildConfig.VERSION_NAME)
+        connection.setRequestProperty("Range", "bytes=0-0")
+        return try {
+            val code = connection.responseCode
+            if (code != 200 && code != 206) return -1L
+            val range = connection.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+            range ?: maxOf(connection.contentLengthLong, 0L)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun viaWeb(context: Context): Release? {
+        val connection = URL("$SITE/latest").openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 10000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("User-Agent", "PDL/" + BuildConfig.VERSION_NAME)
+        val tag = try {
+            val code = connection.responseCode
+            if (code !in 300..399) throw IOException("web " + code)
+            (connection.getHeaderField("Location") ?: throw IOException("web sans lien")).substringAfterLast("/tag/").trim()
+        } finally {
+            connection.disconnect()
+        }
+        val version = tag.removePrefix("v")
+        if (version.isEmpty() || !newer(version, BuildConfig.VERSION_NAME)) return null
+        val base = "$SITE/download/$tag/"
+        val abi = Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" || it == "armeabi-v7a" }
+        var fullUrl: String? = null
+        var fullSize = 0L
+        for (name in listOfNotNull(abi?.let { "PDL-$it.pkg" }, "PDL.apk")) {
+            val size = reach(base + name)
+            if (size >= 0) {
+                fullUrl = base + name
+                fullSize = size
+                break
+            }
+        }
+        if (fullUrl == null) throw IOException("web sans fichier")
+        var deltaUrl: String? = null
+        var deltaSize = 0L
+        if (abi != null) {
+            try {
+                val installed = Delta.sha256(File(context.applicationInfo.sourceDir)).take(16)
+                val address = base + "$installed-$abi.delta"
+                val size = reach(address)
+                if (size >= 0) {
+                    deltaUrl = address
+                    deltaSize = size
+                }
+            } catch (e: Exception) {
+            }
+        }
+        return Release(version, fullUrl, fullSize, deltaUrl, deltaSize)
+    }
+
+    private fun viaApi(context: Context): Release? {
         val connection = URL(LATEST).openConnection() as HttpURLConnection
+        connection.setRequestProperty("User-Agent", "PDL/" + BuildConfig.VERSION_NAME)
         connection.connectTimeout = 10000
         connection.readTimeout = 15000
         connection.setRequestProperty("Accept", "application/vnd.github+json")

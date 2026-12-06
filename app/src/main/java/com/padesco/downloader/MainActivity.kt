@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
         if (needed.isNotEmpty()) permissions.launch(needed.toTypedArray())
         DownloadState.open.value = intent?.getStringExtra("open")
         if (savedInstanceState == null) receive(intent)
+        if (BuildConfig.SELF_UPDATE) UpdateAlert.schedule(this, getSharedPreferences("padesco", 0).getBoolean("updatealerts", true))
         TextSize.mode = getSharedPreferences("padesco", 0).getString("textsize", "normal") ?: "normal"
         Sfx.init(this)
         Playback.connect(this)
@@ -174,6 +175,7 @@ fun App() {
             wifiOnly = context.getSharedPreferences("padesco", 0).getBoolean("wifionly", false)
             parental = Parental.on(context)
             faves = Faves.load(context)
+            alerts = context.getSharedPreferences("padesco", 0).getBoolean("updatealerts", true)
             voice = context.getSharedPreferences("padesco", 0).getBoolean("voice", true)
             effects = context.getSharedPreferences("padesco", 0).getBoolean("fx", true)
             Voice.enabled = voice
@@ -290,7 +292,7 @@ fun App() {
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 checkedAt = 0L
-                if (manual) model.updateNote = "Vérification impossible. Vérifie ta connexion."
+                if (manual) model.updateNote = "Vérification impossible (" + (e.message ?: e.javaClass.simpleName).take(60) + ")"
             }
         }
     }

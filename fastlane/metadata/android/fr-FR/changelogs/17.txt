@@ -1,0 +1,1 @@
+Vérification des mises à jour plus fiable, motif d erreur affiché, alerte discrète de nouvelle version.

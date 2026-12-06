@@ -145,6 +145,15 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 })
             }
         }
+        if (BuildConfig.SELF_UPDATE) Section("Notifications") {
+            Line(Ic.refresh, "Nouvelle version", "Une seule alerte discrète par version") {
+                Switch(checked = model.alerts, onCheckedChange = {
+                    model.alerts = it
+                    context.getSharedPreferences("padesco", 0).edit().putBoolean("updatealerts", it).apply()
+                    UpdateAlert.schedule(context, it)
+                })
+            }
+        }
         Section("Contrôle parental") {
             Line(
                 Ic.shield,
