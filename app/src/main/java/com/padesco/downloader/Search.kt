@@ -77,9 +77,17 @@ object Finder {
     )
 
     fun mix(found: Map<String, List<Hit>>): List<Hit> {
-        val lists = sources.mapNotNull { found[it.first] }
-        val longest = lists.maxOfOrNull { it.size } ?: 0
-        return (0 until longest).flatMap { index -> lists.mapNotNull { it.getOrNull(index) } }.distinctBy { it.url }.sortedByDescending { it.views }
+        val scored = ArrayList<Pair<Double, Hit>>()
+        sources.forEach { (name, _) ->
+            val list = found[name] ?: return@forEach
+            val top = list.maxOfOrNull { it.views } ?: -1L
+            list.forEachIndexed { index, hit ->
+                val position = 1.0 - index.toDouble() / maxOf(list.size, 1)
+                val popular = if (hit.views >= 0 && top > 0) Math.log10(hit.views + 1.0) / Math.log10(top + 1.0) else position * 0.5
+                scored.add((0.6 * position + 0.4 * popular) to hit)
+            }
+        }
+        return scored.sortedByDescending { it.first }.map { it.second }.distinctBy { it.url }
     }
 
     fun stream(hit: Hit): String? = when (hit.source) {
@@ -115,7 +123,7 @@ object Finder {
             author?.ifEmpty { null }
         ).joinToString(" · ")
 
-    private fun archive(query: String): List<Hit> {
+    fun archive(query: String): List<Hit> {
         val words = query.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
         if (words.isEmpty()) return emptyList()
         val terms = encode("($words) AND mediatype:(movies OR audio)")
@@ -138,7 +146,7 @@ object Finder {
         }
     }
 
-    private fun dailymotion(query: String): List<Hit> {
+    fun dailymotion(query: String): List<Hit> {
         val list = json("https://api.dailymotion.com/videos?search=${encode(query)}&fields=id,title,url,thumbnail_480_url,duration,owner.screenname,views_total,created_time&limit=15")
             .getJSONArray("list")
         return (0 until list.length()).map { index ->
@@ -157,7 +165,7 @@ object Finder {
         }
     }
 
-    private fun peertube(query: String): List<Hit> {
+    fun peertube(query: String): List<Hit> {
         val data = json("https://sepiasearch.org/api/v1/search/videos?search=${encode(query)}&count=15&nsfw=false")
             .getJSONArray("data")
         return (0 until data.length()).map { index ->

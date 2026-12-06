@@ -190,19 +190,24 @@ object Discover {
     var rows by mutableStateOf<List<Pair<String, List<Hit>>>>(emptyList())
     private var started = false
 
-    private val pools = listOf(
-        "Shorts" to listOf("humour africain shorts", "football shorts", "danse afrobeats shorts", "astuce shorts", "comédie shorts"),
-        "Films" to listOf("film complet en français", "film d'action complet vf", "film africain complet", "film complet comédie"),
-        "Séries et dramas" to listOf("série complète en français", "drama coréen vostfr", "drama chinois complet"),
-        "Animés" to listOf("animé épisode complet vf", "anime episode complet vostfr", "dessin animé complet"),
-        "Nostalgie" to listOf("Charlie Chaplin film complet", "film classique noir et blanc complet", "vieux film western complet", "dessin animé rétro complet"),
-        "Chansons" to listOf("clip officiel musique africaine", "afrobeats clip officiel", "musique togolaise clip"),
-        "Humour" to listOf("sketch humour africain", "comédie africaine sketch"),
-        "Documentaires" to listOf("documentaire complet en français", "documentaire nature complet", "documentaire histoire afrique"),
-        "Football" to listOf("résumé match football", "meilleurs buts football")
-    )
+    private class Row(val title: String, val queries: List<String>, val fetch: (String) -> List<Hit>, val shorts: Boolean = false, val watch: Boolean = false)
 
-    private val watchRows = setOf("Films", "Séries et dramas", "Animés", "Documentaires", "Football")
+    private val youtube: (String) -> List<Hit> = { query -> Tube.search("YouTube", query) }
+
+    private val pools = listOf(
+        Row("Shorts", listOf("humour africain shorts", "football shorts", "danse afrobeats shorts", "astuce shorts", "comédie shorts"), { query -> Tube.search("YouTube", query, 61L) }, shorts = true),
+        Row("Films", listOf("film complet en français", "film d'action complet vf", "film africain complet", "film complet comédie"), youtube, watch = true),
+        Row("Domaine public", listOf("classic film", "silent film", "western", "comedy classic", "cartoon"), { query -> Finder.archive(query).filter { !it.audio } }),
+        Row("Séries et dramas", listOf("série complète en français", "drama coréen vostfr", "drama chinois complet"), youtube, watch = true),
+        Row("Animés", listOf("animé épisode complet vf", "anime episode complet vostfr", "dessin animé complet"), youtube, watch = true),
+        Row("Nostalgie", listOf("Charlie Chaplin film complet", "film classique noir et blanc complet", "vieux film western complet", "dessin animé rétro complet"), youtube),
+        Row("Chansons", listOf("clip officiel musique africaine", "afrobeats clip officiel", "musique togolaise clip"), youtube),
+        Row("Sur PeerTube", listOf("documentaire", "musique", "humour", "animation", "voyage"), { query -> Finder.peertube(query) }),
+        Row("Humour", listOf("sketch humour africain", "comédie africaine sketch"), youtube),
+        Row("Documentaires", listOf("documentaire complet en français", "documentaire nature complet", "documentaire histoire afrique"), youtube, watch = true),
+        Row("Football", listOf("résumé match football", "meilleurs buts football"), youtube, watch = true),
+        Row("Sur Dailymotion", listOf("clip musique", "humour", "actualité", "football"), { query -> Finder.dailymotion(query) }, watch = true)
+    )
 
     suspend fun load(context: Context) {
         if (started || Safe.on) return
@@ -222,17 +227,16 @@ object Discover {
         } catch (e: Exception) {
         }
         if (recent) return
-        val wanted = (Taste.pick(context)?.let { listOf("Pour toi" to listOf(it)) } ?: emptyList()) + pools
+        val wanted = (Taste.pick(context)?.let { listOf(Row("Pour toi", listOf(it), youtube)) } ?: emptyList()) + pools
         val results = arrayOfNulls<List<Hit>>(wanted.size)
         try {
             coroutineScope {
                 wanted.forEachIndexed { index, pool ->
                     launch {
-                        val shorts = pool.first == "Shorts"
                         val hits = withContext(Dispatchers.IO) {
                             try {
-                                val queries = if (shorts) pool.second.shuffled().take(2) else listOf(pool.second.random())
-                                queries.flatMap { Tube.search("YouTube", it, if (shorts) 61L else 0L) }.distinctBy { it.url }.take(14)
+                                val queries = if (pool.shorts) pool.queries.shuffled().take(2) else listOf(pool.queries.random())
+                                queries.flatMap { pool.fetch(it) }.distinctBy { it.url }.take(14)
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -241,8 +245,8 @@ object Discover {
                                 emptyList()
                             }
                         }
-                        results[index] = if (pool.first in watchRows) hits.map { it.copy(watch = true) } else hits
-                        rows = wanted.indices.mapNotNull { i -> results[i]?.takeIf { it.isNotEmpty() }?.let { wanted[i].first to it } }
+                        results[index] = if (pool.watch) hits.map { it.copy(watch = true) } else hits
+                        rows = wanted.indices.mapNotNull { i -> results[i]?.takeIf { it.isNotEmpty() }?.let { wanted[i].title to it } }
                         hits.take(6).forEach { hit -> hit.image?.let { address -> launch { loadThumb(address) } } }
                     }
                 }
