@@ -61,7 +61,8 @@ data class Hit(
     val audio: Boolean,
     val source: String,
     val views: Long = -1,
-    val date: String = ""
+    val date: String = "",
+    val watch: Boolean = false
 )
 
 object Finder {
@@ -334,8 +335,12 @@ fun SampleScreen(model: AppModel, onBack: () -> Unit, onChoose: (String) -> Unit
         ) {
             Text(if (busy) "Préparation du lecteur..." else if (hit.audio) "Écouter" else "Regarder", fontSize = 17.sp)
         }
-        Button(onClick = { onChoose(hit.url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-            Text("Choisir le format et télécharger", fontSize = 17.sp)
+        if (hit.watch || hit.source in Status.info.watchOnly) {
+            Text("Visionnage uniquement : le téléchargement n'est pas proposé pour ce contenu.", color = Sky, fontSize = 14.sp)
+        } else {
+            Button(onClick = { onChoose(hit.url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Text("Choisir le format et télécharger", fontSize = 17.sp)
+            }
         }
     }
 }

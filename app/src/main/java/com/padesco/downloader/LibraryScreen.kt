@@ -105,6 +105,7 @@ fun LibraryScreen(model: AppModel) {
     var deleting by remember { mutableStateOf<Item?>(null) }
     var name by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
+    var nearby by remember { mutableStateOf<Item?>(null) }
     val list = rememberLazyListState()
     var query by remember { mutableStateOf("") }
     var order by remember { mutableStateOf("recent") }
@@ -271,6 +272,44 @@ fun LibraryScreen(model: AppModel) {
     }
     ToTopList(list)
 
+    nearby?.let { item ->
+        var ready by remember(item) { mutableStateOf<Boolean?>(null) }
+        LaunchedEffect(item) { ready = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LocalShare.start(context, item) } }
+        AlertDialog(
+            onDismissRequest = {
+                LocalShare.stop()
+                nearby = null
+            },
+            title = { Text("Partager près de moi", fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (ready) {
+                        null -> Text("Préparation...")
+                        false -> Text("Active le Wi-Fi ou le point d'accès, puis réessaie.")
+                        else -> {
+                            Text("Ton ami se connecte au même Wi-Fi (ou à ton point d'accès) et ouvre ce lien dans son navigateur :")
+                            Text(LocalShare.address, color = Sky, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    LocalShare.stop()
+                    nearby = null
+                }) { Text("Arrêter") }
+            },
+            dismissButton = {
+                if (ready == true) {
+                    TextButton(onClick = {
+                        val clip = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clip.setPrimaryClip(android.content.ClipData.newPlainText("PDL", LocalShare.address))
+                    }) { Text("Copier") }
+                }
+            }
+        )
+    }
+
     menu?.let { item ->
         AlertDialog(
             onDismissRequest = { menu = null },
@@ -285,6 +324,10 @@ fun LibraryScreen(model: AppModel) {
                         menu = null
                         if (!Bonus.whatsapp(context, item.uri, item.mime)) notice = "WhatsApp n'est pas disponible."
                     }) { Text("Envoyer sur WhatsApp") }
+                    TextButton(onClick = {
+                        menu = null
+                        nearby = item
+                    }) { Text("Partager près de moi") }
                     TextButton(onClick = {
                         menu = null
                         if (!Library.edit(context, item)) notice = "Aucun éditeur disponible."

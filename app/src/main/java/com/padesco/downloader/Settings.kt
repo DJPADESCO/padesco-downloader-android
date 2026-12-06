@@ -145,12 +145,17 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 })
             }
         }
-        if (BuildConfig.SELF_UPDATE) Section("Notifications") {
-            Line(Ic.refresh, "Nouvelle version", "Une seule alerte discrète par version") {
+        Section("Notifications") {
+            if (BuildConfig.SELF_UPDATE) Line(Ic.refresh, "Nouvelle version", "Une seule alerte discrète par version") {
                 Switch(checked = model.alerts, onCheckedChange = {
                     model.alerts = it
                     context.getSharedPreferences("padesco", 0).edit().putBoolean("updatealerts", it).apply()
-                    UpdateAlert.schedule(context, it)
+                })
+            }
+            Line(Ic.star, "Nouveautés", "Au plus une alerte discrète par jour") {
+                Switch(checked = model.news, onCheckedChange = {
+                    model.news = it
+                    context.getSharedPreferences("padesco", 0).edit().putBoolean("newsalerts", it).apply()
                 })
             }
         }
