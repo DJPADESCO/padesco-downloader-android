@@ -35,6 +35,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -116,6 +117,7 @@ class AppModel {
     var webUrl by mutableStateOf("")
     var webFrom by mutableStateOf("home")
     var guide by mutableStateOf(false)
+    var watchFrom by mutableStateOf("library")
     var searched by mutableStateOf("")
     var searching by mutableStateOf(false)
     var searchNote by mutableStateOf("")
@@ -466,6 +468,22 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         if (model.message.isNotEmpty() && model.url.trim().startsWith("http", ignoreCase = true)) {
             TextButton(onClick = { model.openWeb(model.url.trim()) }) {
                 Text("Ouvrir la page pour trouver la vidéo", color = Sky)
+            }
+        }
+
+        Text("Découvrir", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "Films complets" to "film complet en français",
+                "Comédies" to "comédie film complet",
+                "Chansons" to "musique africaine",
+                "Séries et animés" to "animé en français",
+                "Humour" to "sketch humour africain"
+            ).forEach { (label, words) ->
+                OutlinedButton(onClick = {
+                    model.query = words
+                    model.screen = "results"
+                }) { Text(label, color = Color.White, fontSize = 16.sp) }
             }
         }
 

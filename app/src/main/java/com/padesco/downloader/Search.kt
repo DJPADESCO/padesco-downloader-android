@@ -23,6 +23,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +75,18 @@ object Finder {
         val lists = sources.mapNotNull { found[it.first] }
         val longest = lists.maxOfOrNull { it.size } ?: 0
         return (0 until longest).flatMap { index -> lists.mapNotNull { it.getOrNull(index) } }.distinctBy { it.url }
+    }
+
+    fun stream(hit: Hit): String? = when (hit.source) {
+        "YouTube", "SoundCloud", "Bandcamp", "PeerTube" -> Tube.stream(hit.url, hit.audio) ?: other(hit)
+        "Wikimedia" -> hit.url
+        else -> other(hit)
+    }
+
+    private fun other(hit: Hit): String? = try {
+        Engine.analyze(hit.url).preview
+    } catch (e: Exception) {
+        null
     }
 
     private fun encode(text: String) = URLEncoder.encode(text, "UTF-8")
@@ -211,7 +230,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                 FilterChip(selected = model.kind == value, onClick = { model.kind = value }, label = { Text(label, maxLines = 1, softWrap = false) })
             }
         }
-        Text("Touche un résultat pour le voir. Télécharge seulement ce que tu as le droit de prendre.", color = Sky, fontSize = 13.sp)
+        Text("Touche un résultat pour le voir ou l'écouter. Pour Instagram ou Facebook : copie le lien dans l'application, puis colle-le dans PDL. Télécharge seulement ce que tu as le droit de prendre.", color = Sky, fontSize = 13.sp)
         if (model.searching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Sky, trackColor = NavyLight)
         if (model.searchNote.isNotEmpty()) Text(model.searchNote, color = Alert)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -224,10 +243,10 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Thumbnail(hit.image, Modifier.width(120.dp).height(70.dp))
+                    Thumbnail(hit.image, Modifier.width(150.dp).height(96.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(hit.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(hit.note, color = Sky, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(hit.title, color = Color.White, fontSize = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(hit.note, color = Sky, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -241,8 +260,6 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
             val words = URLEncoder.encode(model.query, "UTF-8")
             listOf(
                 "TikTok" to "https://www.tiktok.com/search?q=$words",
-                "Instagram" to "https://www.instagram.com/explore/search/keyword/?q=$words",
-                "Facebook" to "https://m.facebook.com/search/videos/?q=$words",
                 "Le web" to "https://duckduckgo.com/?q=$words"
             ).forEach { (label, address) ->
                 OutlinedButton(onClick = { model.openWeb(address) }) { Text(label, color = Color.White, maxLines = 1, softWrap = false) }
@@ -254,17 +271,51 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
 @Composable
 fun SampleScreen(model: AppModel, onBack: () -> Unit, onChoose: (String) -> Unit) {
     val hit = model.hit ?: return
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.padding(12.dp)) { TopBar("Aperçu") { onBack() } }
-        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(0.dp)).background(Color.Black)) {
-            Browser(hit.embed)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        TopBar("Aperçu") { onBack() }
+        Thumbnail(hit.image, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        Text(hit.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(hit.note, color = Sky, fontSize = 15.sp)
+        if (problem.isNotEmpty()) Text(problem, color = Alert)
+        Button(
+            onClick = {
+                busy = true
+                problem = ""
+                scope.launch {
+                    val address = withContext(Dispatchers.IO) {
+                        try {
+                            Finder.stream(hit)
+                        } catch (e: Exception) {
+                            null
+                        } catch (e: LinkageError) {
+                            null
+                        }
+                    }
+                    busy = false
+                    if (address == null) {
+                        problem = "Impossible de lire ce contenu ici. Tu peux quand même le télécharger."
+                    } else {
+                        val kind = if (hit.audio) "audio" else "video"
+                        Playback.open(context, listOf(Item(Uri.parse(address), hit.title, "$kind/*", 0L, kind, false)), 0)
+                        model.watchFrom = "sample"
+                        model.screen = "watch"
+                    }
+                }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        ) {
+            Text(if (busy) "Préparation du lecteur..." else if (hit.audio) "Écouter" else "Regarder", fontSize = 17.sp)
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(hit.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 3)
-            Text(hit.note, color = Sky, fontSize = 13.sp)
-            Button(onClick = { onChoose(hit.url) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text("Choisir le format et télécharger")
-            }
+        Button(onClick = { onChoose(hit.url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Text("Choisir le format et télécharger", fontSize = 17.sp)
         }
     }
 }

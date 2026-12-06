@@ -43,6 +43,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import java.net.URLEncoder
 
 private val endings = listOf(".m3u8", ".mpd", ".mp4", ".webm", ".mp3", ".m4a")
 
@@ -78,10 +85,12 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
     var locked by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     val media = remember { mutableStateListOf<String>() }
+    var typed by remember { mutableStateOf(model.webUrl) }
 
     fun moved(address: String) {
         if (address == page) return
         page = address
+        typed = address
         model.webUrl = address
         media.clear()
         locked = false
@@ -105,11 +114,23 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Round(Ic.close, "Fermer") { onClose() }
-            Text(
-                Uri.parse(page).host ?: page,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { typed = it },
+                singleLine = true,
+                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = {
+                    val text = typed.trim()
+                    if (text.isNotEmpty()) {
+                        val go = when {
+                            text.startsWith("http://", true) || text.startsWith("https://", true) -> text
+                            text.contains('.') && !text.contains(' ') -> "https://$text"
+                            else -> "https://duckduckgo.com/?q=" + URLEncoder.encode(text, "UTF-8")
+                        }
+                        view?.loadUrl(go)
+                    }
+                }),
                 modifier = Modifier.weight(1f)
             )
             Round(Ic.refresh, "Actualiser") { view?.reload() }

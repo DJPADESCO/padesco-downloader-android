@@ -90,6 +90,22 @@ object Tube {
         }
     }
 
+    fun stream(url: String, audio: Boolean): String? = try {
+        init()
+        val info = StreamInfo.getInfo(url)
+        if (audio) {
+            info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                .maxByOrNull { it.averageBitrate }?.content
+        } else {
+            info.videoStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.height <= 720 }
+                .maxByOrNull { it.height }?.content
+        }
+    } catch (e: Exception) {
+        null
+    } catch (e: LinkageError) {
+        null
+    }
+
     fun analyze(id: String): Media? = try {
         init()
         val info = StreamInfo.getInfo("https://www.youtube.com/watch?v=$id")

@@ -92,6 +92,12 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             Line(Ic.shield, "Confidentialité", onClick = { model.screen = "privacy" })
             Line(Ic.info, "PDL ${BuildConfig.VERSION_NAME}", "© 2026 Padesco Digital Studio · GPL-3.0")
         }
+        Section("Informations légales") {
+            Line(Ic.shield, "Politique de confidentialité", onClick = { model.openWeb("https://dj-padesco-site-officiel.vercel.app/pdl/privacy") })
+            Line(Ic.info, "Conditions d'utilisation", onClick = { model.openWeb("https://dj-padesco-site-officiel.vercel.app/pdl/terms") })
+            Line(Ic.info, "Mentions légales", onClick = { model.openWeb("https://dj-padesco-site-officiel.vercel.app/pdl/legal") })
+            Line(Ic.info, "Droits d'auteur", onClick = { model.openWeb("https://dj-padesco-site-officiel.vercel.app/pdl/copyright") })
+        }
         if (stats.isNotEmpty()) Text(stats, color = Sky, fontSize = 13.sp)
     }
 }

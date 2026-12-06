@@ -480,7 +480,7 @@ fun App() {
     BackHandler(enabled = model.screen != "home") {
         model.screen = when (model.screen) {
             "player" -> "result"
-            "watch" -> "library"
+            "watch" -> model.watchFrom
             "photo" -> "library"
             "sample" -> "results"
             "web" -> model.webFrom
@@ -504,7 +504,7 @@ fun App() {
                     "library" -> LibraryScreen(model)
                     "settings" -> SettingsScreen(model, status.state == "running", actions)
                     "privacy" -> PrivacyScreen(model)
-                    "watch" -> WatchScreen { model.screen = "library" }
+                    "watch" -> WatchScreen { model.screen = model.watchFrom }
                     "photo" -> PhotoScreen(model) { model.screen = "library" }
                     "results" -> ResultsScreen(model) { model.screen = "home" }
                     "sample" -> SampleScreen(model, { model.screen = "results" }) { address ->
@@ -523,7 +523,10 @@ fun App() {
         }
         val full = model.screen in listOf("player", "watch", "photo", "sample", "web")
         if (!model.analyzing && !full) {
-            if (Playback.active) MiniPlayer { model.screen = "watch" }
+            if (Playback.active) MiniPlayer {
+                model.watchFrom = "library"
+                model.screen = "watch"
+            }
             NavigationBar(containerColor = NavyLight) {
                 NavigationBarItem(
                     selected = model.screen != "library",

@@ -218,6 +218,9 @@ fun LibraryScreen(model: AppModel) {
                     FilterChip(selected = model.filter == value, onClick = { model.filter = value }, label = { Text(label) })
                 }
             }
+            if (!model.phone) {
+                Text("Pour voir aussi les vidéos et musiques de ton téléphone, touche « Tout le téléphone ».", color = Sky, fontSize = 15.sp)
+            }
             Text(
                 "Tri : " + when (order) {
                     "size" -> "taille"
@@ -245,16 +248,17 @@ fun LibraryScreen(model: AppModel) {
                         } else {
                             val playable = shown.filter { it.kind == item.kind }
                             Playback.open(context, playable, playable.indexOf(item))
+                            model.watchFrom = "library"
                             model.screen = "watch"
                         }
                     },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Preview(item, 256, ContentScale.Crop, Modifier.size(60.dp).clip(RoundedCornerShape(14.dp)))
+                    Preview(item, 256, ContentScale.Crop, Modifier.size(84.dp).clip(RoundedCornerShape(14.dp)))
                     Column(Modifier.weight(1f)) {
                         Text(cleanName(item.name), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(formatSize(item.size), color = Sky, fontSize = 12.sp)
+                        Text(formatSize(item.size), color = Sky, fontSize = 14.sp)
                     }
                     val favorite = item.uri.toString() in favorites
                     IconButton(onClick = { favorites = Bonus.toggle(context, item.uri.toString()) }) {
