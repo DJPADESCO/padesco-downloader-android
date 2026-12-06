@@ -1,10 +1,7 @@
 package com.padesco.downloader
 
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,8 +53,7 @@ object Faves {
                 item.optBoolean("audio"),
                 item.optString("source"),
                 item.optLong("views", -1),
-                item.optString("date"),
-                item.optBoolean("watch")
+                item.optString("date")
             )
         }
     } catch (e: Exception) {
@@ -80,7 +76,6 @@ object Faves {
                     .put("source", item.source)
                     .put("views", item.views)
                     .put("date", item.date)
-                    .put("watch", item.watch)
             )
         }
         prefs(context).edit().putString("faves", array.toString()).apply()
@@ -146,7 +141,7 @@ object Discover {
     )
 
     suspend fun load() {
-        if (started || Safe.on) return
+        if (started) return
         started = true
         val results = arrayOfNulls<List<Hit>>(pools.size)
         try {
@@ -164,7 +159,7 @@ object Discover {
                                 emptyList()
                             }
                         }
-                        results[index] = if (pool.first in listOf("Films", "Séries et dramas", "Animés")) hits.map { it.copy(watch = true) } else hits
+                        results[index] = hits
                         rows = pools.indices.mapNotNull { i -> results[i]?.takeIf { it.isNotEmpty() }?.let { pools[i].first to it } }
                     }
                 }
@@ -197,25 +192,7 @@ private fun Shelf(title: String, hits: List<Hit>, model: AppModel) {
 }
 
 @Composable
-fun StatusNotice(model: AppModel) {
-    val blocked = Status.info.blocked.contains(BuildConfig.VERSION_NAME)
-    if (!Safe.on && !blocked) return
-    Column(
-        Modifier.fillMaxWidth().background(NavyLight, RoundedCornerShape(16.dp)).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            if (blocked) "Cette version a un problème connu. Mets à jour dès que possible." else "PDL a eu des problèmes au démarrage. Mode sécurisé : les rangées de l'accueil sont désactivées.",
-            color = Color.White,
-            fontSize = 14.sp
-        )
-        OutlinedButton(onClick = { model.recheck?.invoke() }) { Text("Chercher une mise à jour") }
-    }
-}
-
-@Composable
 fun DiscoverRows(model: AppModel) {
-    StatusNotice(model)
     LaunchedEffect(Unit) { Discover.load() }
     if (model.faves.isNotEmpty()) Shelf("Mes favoris", model.faves, model)
     Discover.rows.forEach { (title, hits) -> Shelf(title, hits, model) }

@@ -125,8 +125,6 @@ class AppModel {
     var wifiOnly by mutableStateOf(false)
     var faves by mutableStateOf<List<Hit>>(emptyList())
     var alerts by mutableStateOf(true)
-    var news by mutableStateOf(true)
-    var recheck: (() -> Unit)? = null
     var cancelAnalyze: (() -> Unit)? = null
     var parental by mutableStateOf(false)
     var searched by mutableStateOf("")

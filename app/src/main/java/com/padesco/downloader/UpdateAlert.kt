@@ -21,7 +21,6 @@ import kotlinx.coroutines.withContext
 object UpdateAlert {
     private const val NAME = "pdl-update-alert"
     const val CHANNEL = "updates"
-    const val NEWS = "news"
 
     fun schedule(context: Context, on: Boolean) {
         val manager = WorkManager.getInstance(context.applicationContext)
@@ -37,54 +36,35 @@ object UpdateAlert {
 }
 
 class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    private fun alert(id: Int, channel: String, name: String, title: String, text: String) {
+    override suspend fun doWork(): Result {
         val context = applicationContext
+        val prefs = context.getSharedPreferences("padesco", Context.MODE_PRIVATE)
+        if (!BuildConfig.SELF_UPDATE || !prefs.getBoolean("updatealerts", true)) return Result.success()
+        val found = try {
+            withContext(Dispatchers.IO) { Updater.check(context) }
+        } catch (e: Exception) {
+            return Result.success()
+        } ?: return Result.success()
+        if (prefs.getString("alerted", "") == found.version) return Result.success()
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return Result.success()
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.createNotificationChannel(NotificationChannel(channel, name, NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(UpdateAlert.CHANNEL, "Nouvelle version", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(
             context,
-            id,
+            7,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val notification = NotificationCompat.Builder(context, channel)
+        val notification = NotificationCompat.Builder(context, UpdateAlert.CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle("PDL " + found.version + " est disponible")
+            .setContentText("Ouvre PDL pour mettre à jour.")
             .setContentIntent(open)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
-        manager.notify(id, notification)
-    }
-
-    override suspend fun doWork(): Result {
-        val context = applicationContext
-        val prefs = context.getSharedPreferences("padesco", Context.MODE_PRIVATE)
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return Result.success()
-        if (BuildConfig.SELF_UPDATE && prefs.getBoolean("updatealerts", true)) {
-            val found = try {
-                withContext(Dispatchers.IO) { Updater.check(context) }
-            } catch (e: Exception) {
-                null
-            }
-            if (found != null && prefs.getString("alerted", "") != found.version) {
-                alert(7, UpdateAlert.CHANNEL, "Nouvelle version", "PDL " + found.version + " est disponible", "Ouvre PDL pour mettre à jour.")
-                prefs.edit().putString("alerted", found.version).apply()
-            }
-        }
-        if (prefs.getBoolean("newsalerts", true)) {
-            val latest = try {
-                withContext(Dispatchers.IO) { Status.fetch() }?.let { Status.parse(it) }?.news?.lastOrNull()
-            } catch (e: Exception) {
-                null
-            }
-            val now = System.currentTimeMillis()
-            if (latest != null && prefs.getString("newsseen", "") != latest.id && now - prefs.getLong("newsat", 0L) > 20L * 3600L * 1000L) {
-                alert(8, UpdateAlert.NEWS, "Nouveautés", latest.title, latest.text)
-                prefs.edit().putString("newsseen", latest.id).putLong("newsat", now).apply()
-            }
-        }
+        manager.notify(7, notification)
+        prefs.edit().putString("alerted", found.version).apply()
         return Result.success()
     }
 }
