@@ -1,0 +1,18 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Memory</title>
+<style>html,body{margin:0;height:100%;background:#1B1464;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#w{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(90vw,62vh*0.75)}
+.c{aspect-ratio:1;border-radius:18px;background:#7B61FF;display:grid;place-items:center;font-size:min(14vw,9vh);cursor:pointer;transition:transform .25s}
+.c.o{background:#fff;transform:rotateY(0)}.c.d{background:#38C172;opacity:.85}
+#m{height:34px;font-size:24px;font-weight:800;color:#FFD93D}button{background:#FFD93D;color:#1B1464;border:0;border-radius:22px;padding:12px 24px;font-size:18px;font-weight:800}
+</style></head><body><div id="w"><div id="m">Trouve les paires !</div><div id="g"></div><button id="n">Rejouer</button></div>
+<script>
+(function(){var E=['🐶','🐱','🐰','🐸','🦁','🐼'],g=document.getElementById('g'),m=document.getElementById('m'),open=[],lock=false,found=0,cards=[];
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+function start(){g.innerHTML='';open=[];lock=false;found=0;m.textContent='Trouve les paires !';cards=shuffle(E.concat(E));
+cards.forEach(function(e,i){var d=document.createElement('div');d.className='c';d.textContent='❓';d.onclick=function(){flip(i,d)};g.appendChild(d)})}
+function flip(i,d){if(lock||d.classList.contains('o')||d.classList.contains('d'))return;d.classList.add('o');d.textContent=cards[i];open.push([i,d]);
+if(open.length==2){lock=true;var a=open[0],b=open[1];if(cards[a[0]]===cards[b[0]]){setTimeout(function(){a[1].className='c d';b[1].className='c d';open=[];lock=false;found++;if(found==E.length)m.textContent='Bravo ! 🎉'},350)}
+else setTimeout(function(){a[1].className='c';a[1].textContent='❓';b[1].className='c';b[1].textContent='❓';open=[];lock=false},800)}}
+document.getElementById('n').onclick=start;window.__mem={cards:function(){return cards},tiles:function(){return g.children},found:function(){return found},msg:function(){return m.textContent}};start()})();
+</script></body></html>

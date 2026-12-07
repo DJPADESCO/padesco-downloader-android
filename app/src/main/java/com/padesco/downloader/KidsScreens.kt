@@ -83,6 +83,7 @@ fun KidsApp(model: AppModel) {
     var shorts by remember { mutableStateOf<Pair<List<Hit>, Int>?>(null) }
     var asking by remember { mutableStateOf(false) }
     var parent by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf<KidsGame?>(null) }
 
     fun open(hit: Hit, id: String, list: List<Hit>) {
         when (Kids.category(id).kind) {
@@ -102,6 +103,7 @@ fun KidsApp(model: AppModel) {
     BackHandler(enabled = true) {
         when {
             Kids.watching -> Kids.watching = false
+            playing != null -> playing = null
             book != null -> book = null
             image != null -> image = null
             shorts != null -> shorts = null
@@ -117,6 +119,8 @@ fun KidsApp(model: AppModel) {
             val feed = shorts
             when {
                 Kids.watching -> KidsWatch { Kids.watching = false }
+                playing != null -> GamePlayer(playing!!.title, KidsGames.address(playing!!.id), KBg) { playing = null }
+                page == "games" -> KidsGamesScreen({ page = "home" }) { playing = it }
                 reading != null -> KidsReader(reading) { book = null }
                 picture != null -> KidsImage(picture) { image = null }
                 feed != null -> KidsShorts(feed.first, feed.second) { shorts = null }
@@ -129,6 +133,7 @@ fun KidsApp(model: AppModel) {
                     onSearch = { if (query.isNotBlank()) page = "search" },
                     onCategory = { category = it; page = "cat" },
                     onOpen = { hit, id -> open(hit, id, listOf(hit)) },
+                    onGames = { page = "games" },
                     onParent = { asking = true }
                 )
             }
@@ -136,14 +141,45 @@ fun KidsApp(model: AppModel) {
         if (!Kids.watching && Playback.active) MiniPlayer { Kids.watching = true }
     }
     if (asking) {
-        KidsPin(
-            onOk = {
-                asking = false
-                parent = true
-            },
-            onCancel = { asking = false }
-        )
+        val done = {
+            asking = false
+            parent = true
+        }
+        // Premier passage sans code : le parent en crée un ici (jamais demandé à l'enfant à l'entrée de PDL Kids).
+        if (Parental.on(context)) KidsPin(done) { asking = false } else KidsCreatePin(model, done) { asking = false }
     }
+}
+
+@Composable
+private fun KidsCreatePin(model: AppModel, onOk: () -> Unit, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    var code by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Espace parent") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Réservé aux parents. Choisis un code à 4 chiffres : il protégera les réglages de PDL Kids et la sortie de l'espace enfant.")
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) code = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (code.length == 4) {
+                    Parental.set(context, code)
+                    model.parental = true
+                    onOk()
+                }
+            }) { Text("Créer le code") }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Annuler") } }
+    )
 }
 
 @Composable
@@ -230,8 +266,10 @@ private fun KidsHome(
     onSearch: () -> Unit,
     onCategory: (KidsCategory) -> Unit,
     onOpen: (Hit, String) -> Unit,
+    onGames: () -> Unit,
     onParent: () -> Unit
 ) {
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("PDL Kids 🌈", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -250,7 +288,26 @@ private fun KidsHome(
             modifier = Modifier.fillMaxWidth()
         )
         val picks = Kids.recommend()
-        if (picks.isNotEmpty()) {
+        // Mode élargi sans contenu validé : « Pour toi » vient des sources choisies (filtrées), pour que l'espace ne soit jamais vide.
+        var starter by remember { mutableStateOf<List<Hit>>(emptyList()) }
+        val starterCategory = Kids.categories.firstOrNull { it.kind == "video" && it.id !in Kids.hiddenCategories }
+        LaunchedEffect(Kids.strict, Kids.age, Kids.sources, starterCategory?.id) {
+            starter = emptyList()
+            if (!Kids.strict && picks.isEmpty() && starterCategory != null) {
+                starter = try {
+                    KidsFeed.load(context, starterCategory, Kids.age, "", Kids.sources).first
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    emptyList()
+                }
+            }
+        }
+        if (picks.isEmpty() && starter.isNotEmpty() && starterCategory != null) {
+            Text("Pour toi", color = KYellow, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(starter.take(12)) { hit -> KidsCard(hit) { onOpen(hit, starterCategory.id) } }
+            }
+        } else if (picks.isNotEmpty()) {
             Text("Pour toi", color = KYellow, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(picks) { item -> KidsCard(item.hit) { onOpen(item.hit, item.category) } }
@@ -262,8 +319,25 @@ private fun KidsHome(
                 fontSize = 15.sp
             )
         }
+        if (!Parental.on(context)) {
+            Text("Parents : touchez le cadenas 🔒 pour créer votre code et régler PDL Kids.", color = Sky, fontSize = 13.sp)
+        }
         Text("Choisis ce que tu veux", color = KYellow, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Kids.categories.chunked(2).forEach { pair ->
+        val games = KidsGames.visible()
+        if (games.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF7B61FF)).clickable { onGames() }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("🎮", fontSize = 34.sp)
+                Column {
+                    Text("Jeux", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(games.size.toString() + " jeux pour toi", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                }
+            }
+        }
+        Kids.categories.filter { it.id !in Kids.hiddenCategories }.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { cat ->
                     Column(
@@ -273,7 +347,8 @@ private fun KidsHome(
                     ) {
                         Text(cat.emoji, fontSize = 34.sp)
                         Text(cat.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
-                        Text(Kids.inCategory(cat.id).size.toString() + " validés", color = Color(0xCCFFFFFF), fontSize = 11.sp)
+                        val approved = Kids.inCategory(cat.id).size
+                        if (approved > 0) Text(approved.toString() + " validés", color = Color(0xCCFFFFFF), fontSize = 11.sp)
                     }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -630,7 +705,7 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
         ParentTitle("Mode des contenus")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Mode strict (recommandé)", color = Color.White)
+                Text("Mode strict", color = Color.White)
                 Text(
                     if (Kids.strict) "Seuls les contenus que tu as validés sont montrés." else "Mode élargi : des suggestions automatiques sont ajoutées. Elles sont filtrées par mots mais NE SONT PAS validées : surveille l'usage.",
                     color = Sky,
@@ -646,6 +721,23 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
                     Text(name, color = Color.White, modifier = Modifier.weight(1f))
                     Switch(checked = name in Kids.sources, onCheckedChange = { Kids.toggleSource(context, name) })
                 }
+            }
+        }
+        ParentTitle("Catégories visibles")
+        Kids.categories.forEach { cat ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(cat.emoji + " " + cat.label, color = Color.White, modifier = Modifier.weight(1f))
+                Switch(checked = cat.id !in Kids.hiddenCategories, onCheckedChange = { Kids.toggleCategory(context, cat.id) })
+            }
+        }
+        ParentTitle("Jeux de PDL Kids")
+        KidsGames.all.forEach { game ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(game.emoji + " " + game.title, color = Color.White)
+                    Text("À partir de " + Kids.ages[game.age], color = Sky, fontSize = 12.sp)
+                }
+                Switch(checked = game.id !in KidsGames.off, onCheckedChange = { KidsGames.toggle(context, game.id) })
             }
         }
         ParentTitle("Chercher et valider")
@@ -734,4 +826,38 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
         Spacer(Modifier.height(24.dp))
     }
     approving?.let { (hit, id) -> KidsApprove(hit, id) { approving = null } }
+}
+
+// Jeux de PDL Kids : bibliothèque propre à l'espace enfant (jamais mélangée aux Jeux de PDL).
+@Composable
+private fun KidsGamesScreen(onBack: () -> Unit, onPlay: (KidsGame) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val shown = KidsGames.visible().filter { query.isBlank() || it.title.contains(query.trim(), true) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Round(Ic.back, "Retour", KCard) { onBack() }
+            Text("Jeux 🎮", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text("Chercher un jeu") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (shown.isEmpty()) Text("Aucun jeu ne correspond.", color = Sky)
+        shown.forEach { game ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(game.color).clickable { onPlay(game) }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(game.emoji, fontSize = 40.sp)
+                Column {
+                    Text(game.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(game.note, color = Color(0xE6FFFFFF), fontSize = 13.sp)
+                }
+            }
+        }
+    }
 }

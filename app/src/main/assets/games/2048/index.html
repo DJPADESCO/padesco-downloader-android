@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>2048</title>
+<style>
+html,body{margin:0;height:100%;background:#0a1330;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+#bar{display:flex;gap:18px;font-size:16px}#bar b{color:#8fb3ff}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px;background:#12276b;border-radius:14px;width:min(88vw,60vh);aspect-ratio:1}
+.t{border-radius:10px;background:#1b3a99;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:min(8vw,6vh);color:#fff}
+.v2{background:#2a56d6}.v4{background:#3d6af0}.v8{background:#ffac2e;color:#0a1330}.v16{background:#ff8a2e;color:#0a1330}.v32{background:#ff6a2e}.v64{background:#e5484d}
+.v128,.v256,.v512{background:#8e4ec6;font-size:min(7vw,5vh)}.v1024,.v2048{background:#30a46c;font-size:min(6vw,4.5vh)}.vbig{background:#fff;color:#0a1330;font-size:min(5vw,4vh)}
+#msg{height:22px;color:#ffac2e;font-weight:700}
+button{background:#1f4fe0;color:#fff;border:0;border-radius:14px;padding:10px 20px;font-size:16px}
+</style></head>
+<body><div id="wrap">
+<div id="bar"><span>Score <b id="score">0</b></span><span>Record <b id="best">0</b></span></div>
+<div id="grid"></div>
+<div id="msg"></div>
+<button id="new">Nouvelle partie</button>
+</div>
+<script>
+(function(){
+var g,score,best=0,over,gridEl=document.getElementById('grid'),scoreEl=document.getElementById('score'),bestEl=document.getElementById('best'),msg=document.getElementById('msg');
+try{best=parseInt(localStorage.getItem('2048.best')||'0',10)||0}catch(e){}bestEl.textContent=best;
+function empty(){return [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]]}
+function add(){var c=[];for(var r=0;r<4;r++)for(var k=0;k<4;k++)if(!g[r][k])c.push([r,k]);if(!c.length)return;var p=c[Math.floor(Math.random()*c.length)];g[p[0]][p[1]]=Math.random()<.9?2:4}
+function start(){g=empty();score=0;over=false;msg.textContent='';add();add();render()}
+function slide(row){var a=row.filter(Boolean),out=[];for(var i=0;i<a.length;i++){if(a[i]===a[i+1]){out.push(a[i]*2);score+=a[i]*2;i++}else out.push(a[i])}while(out.length<4)out.push(0);return out}
+function rot(m){var n=empty();for(var r=0;r<4;r++)for(var c=0;c<4;c++)n[c][3-r]=m[r][c];return n}
+function move(d){if(over)return;var times={left:0,up:3,right:2,down:1}[d],m=g;for(var i=0;i<times;i++)m=rot(m);var before=JSON.stringify(m);m=m.map(slide);var changed=before!==JSON.stringify(m);for(var j=0;j<(4-times)%4;j++)m=rot(m);if(!changed)return;g=m;add();render();check()}
+function check(){var any=false;for(var r=0;r<4;r++)for(var c=0;c<4;c++){if(!g[r][c])any=true;if(c<3&&g[r][c]===g[r][c+1])any=true;if(r<3&&g[r][c]===g[r+1][c])any=true}
+if(!any){over=true;msg.textContent='Partie terminée'}}
+function render(){gridEl.innerHTML='';g.forEach(function(row){row.forEach(function(v){var d=document.createElement('div');d.className='t'+(v?' v'+(v>2048?'big':v):'');d.textContent=v||'';gridEl.appendChild(d)})});
+scoreEl.textContent=score;if(score>best){best=score;bestEl.textContent=best;try{localStorage.setItem('2048.best',String(best))}catch(e){}}}
+addEventListener('keydown',function(e){var k={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k){e.preventDefault();move(k)}});
+var sx,sy;addEventListener('touchstart',function(e){sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+addEventListener('touchend',function(e){var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+if(Math.abs(dx)>Math.abs(dy))move(dx>0?'right':'left');else move(dy>0?'down':'up')},{passive:true});
+document.getElementById('new').onclick=start;
+window.__g2048={grid:function(){return g},score:function(){return score},move:move,set:function(x){g=x;render();check()},over:function(){return over}};
+start();
+})();
+</script></body></html>

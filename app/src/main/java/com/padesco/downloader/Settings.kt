@@ -2,6 +2,7 @@ package com.padesco.downloader
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +87,9 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
     var wrong by remember { mutableStateOf(false) }
     var lockNote by remember { mutableStateOf("") }
     var kidsNote by remember { mutableStateOf("") }
+    var adultAsk by remember { mutableStateOf(false) }
+    var adultNote by remember { mutableStateOf("") }
+    if (adultAsk) AdultDialog { adultAsk = false }
     var jamendo by remember { mutableStateOf<String?>(null) }
     jamendo?.let { value ->
         AlertDialog(
@@ -144,6 +149,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                             } else {
                                 Parental.clear(context)
                                 model.parental = false
+                                Adult.disable(context)
                                 Kids.disable(context)
                             }
                             ask = ""
@@ -201,30 +207,46 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
         Section("Contrôle parental") {
             Line(
                 Ic.shield,
-                "Bloquer les sites pour adultes",
-                if (model.parental) "Activé. Un code est demandé pour l'enlever." else "Choisis un code à 4 chiffres pour protéger les mineurs."
+                "Code parental",
+                if (model.parental) "Activé. Protège PDL Kids et les contenus adultes. Un code est demandé pour l'enlever." else "Choisis un code à 4 chiffres pour protéger PDL Kids et les réglages sensibles."
             ) {
                 Switch(checked = model.parental, onCheckedChange = { ask = if (it) "set" else "unset" })
             }
+            Line(
+                Ic.lock,
+                "Contenus adultes (18+)",
+                if (Adult.enabled) "Activés. Jamais proposés dans PDL Kids ni dans les recommandations."
+                else "Désactivés : le filtre bloque les sites et recherches pour adultes dans Explorer et la recherche."
+            ) {
+                Switch(checked = Adult.enabled, onCheckedChange = {
+                    if (!it) {
+                        Adult.disable(context)
+                        adultNote = ""
+                    } else if (model.parental) {
+                        adultNote = ""
+                        adultAsk = true
+                    } else {
+                        adultNote = "Crée d'abord un code parental pour pouvoir les activer."
+                    }
+                })
+            }
+            if (adultNote.isNotEmpty()) Text(adultNote, color = Alert, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
         }
+        ExtraSettings(model)
         Section("PDL Kids") {
             Line(
                 Ic.shield,
                 "Mode Kids",
-                if (Kids.on) "Activé. Filtrage renforcé, sans navigateur web. Le code parental est demandé pour l'enlever." else "Espace enfant séparé : contenus validés par un parent, sans navigateur. Demande d'abord un code parental."
+                if (Kids.on) "Activé. Filtrage renforcé, sans navigateur web." else "Espace enfant séparé, sans navigateur : contenus et jeux adaptés dès le départ. On y entre librement ; le code parental protège l'espace parent et la sortie."
             ) {
                 Switch(checked = Kids.on, onCheckedChange = {
                     if (it) {
-                        kidsNote = if (Kids.enable(context)) {
-                            Playback.close()
-                            model.screen = "home"
-                            ""
-                        } else {
-                            "Active d'abord le contrôle parental (code à 4 chiffres)."
-                        }
+                        Kids.enable(context)
+                        Playback.close()
+                        model.screen = "home"
                     } else {
-                        kidsNote = ""
-                        ask = "kidsoff"
+                        // Sortie : code demandé seulement s'il en existe un.
+                        if (Parental.on(context)) ask = "kidsoff" else Kids.disable(context)
                     }
                 })
             }
@@ -372,4 +394,97 @@ fun PrivacyScreen(model: AppModel) {
             }
         }
     }
+}
+
+
+// MAJ 3 : fonctionnalités, Explorer, Shorts, Jeux et tutoriels. Chaque ligne agit réellement.
+@Composable
+private fun ExtraSettings(model: AppModel) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("padesco", 0) }
+    var engine by remember { mutableStateOf(Explorer.engine(context).id) }
+    var muted by remember { mutableStateOf(prefs.getBoolean("shortsmute", false)) }
+    var autoNext by remember { mutableStateOf(prefs.getBoolean("shortsnext", true)) }
+    var note by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { GameStore.scan(context) }
+
+    Section("Fonctionnalités") {
+        Line(Ic.compass, "Explorer", "Carte sur l'accueil et entrée dans le menu") {
+            Switch(checked = Features.explorer, onCheckedChange = { Features.set(context, "explorer", it) })
+        }
+        Line(Ic.shorts, "Shorts", "Onglet de vidéos courtes dans la barre du bas") {
+            Switch(checked = Features.shorts, onCheckedChange = { Features.set(context, "shorts", it) })
+        }
+        Line(Ic.gamepad, "Jeux", "Onglet de jeux dans la barre du bas") {
+            Switch(checked = Features.games, onCheckedChange = { Features.set(context, "games", it) })
+        }
+        Line(Ic.star, "Suggestions sur l'accueil", "Rangées de vidéos et musiques (utilise des données mobiles)") {
+            Switch(checked = Features.discover, onCheckedChange = { Features.set(context, "discover", it) })
+        }
+    }
+    Section("Explorer") {
+        Line(Ic.globe, "Moteur de recherche")
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Explorer.engines.forEach { item ->
+                FilterChip(
+                    selected = engine == item.id,
+                    onClick = {
+                        Explorer.setEngine(context, item.id)
+                        engine = item.id
+                    },
+                    label = { Text(item.name, maxLines = 1, softWrap = false) }
+                )
+            }
+        }
+        Line(Ic.trash, "Effacer l'historique", "Recherches et adresses récentes d'Explorer", onClick = {
+            Explorer.clearHistory(context)
+            note = "Historique effacé."
+        })
+        Line(Ic.refresh, "Rétablir les favoris", "Remet la liste de départ", onClick = {
+            Explorer.resetFavorites(context)
+            note = "Favoris rétablis."
+        })
+    }
+    Section("Shorts") {
+        Line(Ic.volumeOff, "Démarrer sans le son") {
+            Switch(checked = muted, onCheckedChange = {
+                muted = it
+                prefs.edit().putBoolean("shortsmute", it).apply()
+            })
+        }
+        Line(Ic.next, "Passer au suivant à la fin", "Sinon la vidéo se répète") {
+            Switch(checked = autoNext, onCheckedChange = {
+                autoNext = it
+                prefs.edit().putBoolean("shortsnext", it).apply()
+            })
+        }
+    }
+    Section("Jeux") {
+        val count = GameStore.installedIds.size
+        Line(
+            Ic.trash,
+            "Supprimer les jeux téléchargés",
+            if (count == 0) "Aucun jeu téléchargé. Les jeux fournis avec PDL restent." else "$count jeu(x) téléchargé(s). Les jeux fournis avec PDL restent.",
+            if (count == 0) null else ({
+                GameStore.installedIds.toList().forEach { GameStore.delete(context, it) }
+                note = "Jeux téléchargés supprimés."
+            })
+        )
+    }
+    Section("Tutoriels") {
+        Tour.all.forEach { def ->
+            Line(Ic.bulb, if (def.id == "news") "Revoir les nouveautés" else "Rejouer : ${def.label}", if (Tour.seen(context, def.id)) "Déjà vu" else "Pas encore vu", onClick = {
+                model.screen = def.screen
+                Tour.start(def)
+            })
+        }
+        Line(Ic.refresh, "Réactiver tous les tutoriels", "Ils se relanceront à la prochaine visite de chaque écran", onClick = {
+            Tour.reset(context)
+            note = "Tutoriels réactivés."
+        })
+    }
+    if (note.isNotEmpty()) Text(note, color = Sky)
 }

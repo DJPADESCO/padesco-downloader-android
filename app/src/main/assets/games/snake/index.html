@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Snake</title>
+<style>
+html,body{margin:0;height:100%;background:#0a1330;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#bar{display:flex;gap:18px;font-size:16px}
+#bar b{color:#8fb3ff}
+canvas{background:#12276b;border-radius:14px;box-shadow:0 6px 24px #0008}
+#msg{height:22px;color:#ffac2e;font-weight:700}
+</style></head>
+<body><div id="wrap">
+<div id="bar"><span>Score <b id="score">0</b></span><span>Record <b id="best">0</b></span></div>
+<canvas id="c"></canvas>
+<div id="msg">Glisse pour jouer</div>
+</div>
+<script>
+(function(){
+var N=16,cv=document.getElementById('c'),ctx=cv.getContext('2d');
+var scoreEl=document.getElementById('score'),bestEl=document.getElementById('best'),msg=document.getElementById('msg');
+var best=0;try{best=parseInt(localStorage.getItem('snake.best')||'0',10)||0}catch(e){}
+bestEl.textContent=best;
+var size,cell;
+function fit(){size=Math.floor(Math.min(innerWidth-24,innerHeight-110));size=Math.max(size-size%N,N*8);cell=size/N;cv.width=cv.height=size}
+addEventListener('resize',function(){fit();draw()});
+var snake,dir,next,food,score,alive,timer,started;
+function reset(){snake=[{x:8,y:8},{x:7,y:8},{x:6,y:8}];dir={x:1,y:0};next=dir;score=0;alive=true;started=false;scoreEl.textContent=0;placeFood();msg.textContent='Glisse pour jouer';clearInterval(timer);draw()}
+function placeFood(){do{food={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)}}while(snake.some(function(s){return s.x===food.x&&s.y===food.y}))}
+function turn(x,y){if(!alive){reset();}if(x===-dir.x&&y===-dir.y)return;next={x:x,y:y};if(!started){started=true;msg.textContent='';timer=setInterval(tick,140)}}
+function tick(){dir=next;var h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+if(h.x<0||h.y<0||h.x>=N||h.y>=N||snake.some(function(s,i){return i<snake.length-1&&s.x===h.x&&s.y===h.y})){end();return}
+snake.unshift(h);if(h.x===food.x&&h.y===food.y){score++;scoreEl.textContent=score;placeFood()}else snake.pop();draw()}
+function end(){alive=false;clearInterval(timer);if(score>best){best=score;bestEl.textContent=best;try{localStorage.setItem('snake.best',String(best))}catch(e){}}msg.textContent='Perdu ! Glisse pour rejouer';draw()}
+function draw(){ctx.clearRect(0,0,size,size);ctx.fillStyle='#ffac2e';ctx.beginPath();ctx.arc((food.x+.5)*cell,(food.y+.5)*cell,cell*.35,0,7);ctx.fill();
+snake.forEach(function(s,i){ctx.fillStyle=i===0?'#fff':'#8fb3ff';ctx.fillRect(s.x*cell+1,s.y*cell+1,cell-2,cell-2)})}
+addEventListener('keydown',function(e){var k={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(k){e.preventDefault();turn(k[0],k[1])}});
+var sx,sy;
+addEventListener('touchstart',function(e){sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+addEventListener('touchend',function(e){var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+if(Math.max(Math.abs(dx),Math.abs(dy))<20){if(!alive)reset();return}
+if(Math.abs(dx)>Math.abs(dy))turn(dx>0?1:-1,0);else turn(0,dy>0?1:-1)},{passive:true});
+fit();reset();
+window.__snake={state:function(){return {alive:alive,started:started,score:score,len:snake.length,dir:dir}},turn:turn,tick:tick};
+})();
+</script></body></html>

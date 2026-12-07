@@ -27,6 +27,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -269,6 +271,8 @@ fun App() {
             wifiOnly = context.getSharedPreferences("padesco", 0).getBoolean("wifionly", false)
             parental = Parental.on(context)
             Kids.load(context)
+            Features.load(context)
+            Adult.load(context)
             faves = Faves.load(context)
             alerts = context.getSharedPreferences("padesco", 0).getBoolean("updatealerts", true)
             news = context.getSharedPreferences("padesco", 0).getBoolean("newsalerts", true)
@@ -279,6 +283,7 @@ fun App() {
         }
     }
     val status by DownloadState.flow.collectAsState()
+    val freshInstall = remember { !context.getSharedPreferences("padesco", 0).getBoolean("guide", false) }
     val clip by ClipState.link.collectAsState()
     val power = context.getSystemService(PowerManager::class.java)
     val optimized = power != null && !power.isIgnoringBatteryOptimizations(context.packageName)
@@ -629,8 +634,13 @@ fun App() {
         settings = { model.screen = "settings" }
     )
 
-    BackHandler(enabled = model.screen != "home") {
+    BackHandler(enabled = model.drawer || model.screen != "home") {
+        if (model.drawer) {
+            model.drawer = false
+            return@BackHandler
+        }
         model.screen = when (model.screen) {
+            "game" -> "games"
             "player" -> "result"
             "watch" -> model.watchFrom
             "photo" -> "library"
@@ -647,74 +657,55 @@ fun App() {
     }
 
     if (model.screen == "home" && !model.analyzing) Backdrop()
-    Column(Modifier.fillMaxSize()) {
-        if (!model.analyzing && model.screen !in listOf("player", "watch", "photo", "sample", "settings", "web")) {
-            UpdateBanner(model, status.state == "running", actions)
-        }
-        Box(Modifier.weight(1f)) {
-            Crossfade(if (model.analyzing) "analyze" else model.screen, label = "screen") { screen ->
-                when (screen) {
-                    "analyze" -> AnalyzeScreen(model)
-                    "result" -> ResultScreen(model, status, actions)
-                    "download" -> if (status.state == "idle") IdleDownloads() else ProgressScreen(model, status, actions)
-                    "player" -> PlayerScreen(model) { model.screen = "result" }
-                    "library" -> LibraryScreen(model)
-                    "settings" -> SettingsScreen(model, status.state == "running", actions)
-                    "privacy" -> PrivacyScreen(model)
-                    "watch" -> WatchScreen { model.screen = model.watchFrom }
-                    "photo" -> PhotoScreen(model) { model.screen = "library" }
-                    "results" -> ResultsScreen(model) { model.screen = "home" }
-                    "sample" -> SampleScreen(model, { model.screen = "results" }) { address ->
-                        model.url = address
-                        model.screen = "home"
-                        analyze()
-                    }
-                    "web" -> CatchScreen(model, { model.screen = model.webFrom }) { address ->
-                        model.url = address
-                        model.screen = "home"
-                        analyze()
-                    }
-                    else -> HomeScreen(model, status, optimized, actions)
+    val full = model.screen in listOf("player", "watch", "photo", "sample", "web", "game")
+    AppDrawer(model, actions) {
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                if (!model.analyzing && model.screen !in listOf("player", "watch", "photo", "sample", "settings", "web", "game")) {
+                    UpdateBanner(model, status.state == "running", actions)
                 }
-            }
-        }
-        val full = model.screen in listOf("player", "watch", "photo", "sample", "web")
-        if (!model.analyzing && !full) {
-            if (Playback.active) MiniPlayer {
-                model.watchFrom = "library"
-                model.screen = "watch"
-            }
-            Row(
-                Modifier.fillMaxWidth().background(NavyLight).navigationBarsPadding().padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceAround
-            ) {
-                listOf(
-                    Triple("home", Ic.home, "Accueil"),
-                    Triple("download", Ic.download, "Téléchargements"),
-                    Triple("library", Ic.folder, "Mes fichiers"),
-                    Triple("settings", Ic.settings, "Réglages")
-                ).forEach { (target, icon, label) ->
-                    val chosen = when (target) {
-                        "home" -> model.screen !in listOf("download", "library", "settings", "privacy")
-                        "settings" -> model.screen == "settings" || model.screen == "privacy"
-                        else -> model.screen == target
-                    }
-                    Column(
-                        Modifier.weight(1f).clickable { model.screen = target }.padding(vertical = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(icon, contentDescription = null, tint = if (chosen) Color.White else Sky, modifier = Modifier.size(22.dp))
-                        Text(
-                            label,
-                            color = if (chosen) Color.White else Sky,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal
-                        )
+                Box(Modifier.weight(1f)) {
+                    Crossfade(if (model.analyzing) "analyze" else model.screen, label = "screen") { screen ->
+                        when (screen) {
+                            "analyze" -> AnalyzeScreen(model)
+                            "result" -> ResultScreen(model, status, actions)
+                            "download" -> if (status.state == "idle") IdleDownloads(model) else ProgressScreen(model, status, actions)
+                            "player" -> PlayerScreen(model) { model.screen = "result" }
+                            "library" -> LibraryScreen(model)
+                            "settings" -> SettingsScreen(model, status.state == "running", actions)
+                            "privacy" -> PrivacyScreen(model)
+                            "watch" -> WatchScreen { model.screen = model.watchFrom }
+                            "photo" -> PhotoScreen(model) { model.screen = "library" }
+                            "results" -> ResultsScreen(model) { model.screen = "home" }
+                            "explore" -> ExplorerScreen(model)
+                            "shorts" -> ShortsScreen(model)
+                            "games" -> GamesScreen(model)
+                            "game" -> GameScreen(model) { model.screen = "games" }
+                            "sample" -> SampleScreen(model, { model.screen = "results" }) { address ->
+                                model.url = address
+                                model.screen = "home"
+                                analyze()
+                            }
+                            "web" -> CatchScreen(model, { model.screen = model.webFrom }) { address ->
+                                model.url = address
+                                model.screen = "home"
+                                analyze()
+                            }
+                            else -> HomeScreen(model, status, optimized, actions)
+                        }
                     }
                 }
+                if (!model.analyzing && !full) {
+                    if (Playback.active) MiniPlayer {
+                        model.watchFrom = "library"
+                        model.screen = "watch"
+                    }
+                    // Espace réservé pour la barre flottante : le contenu s'arrête juste au-dessus d'elle.
+                    Spacer(Modifier.navigationBarsPadding().height(FloatingBarSpace))
+                }
+            }
+            if (!model.analyzing && !full) {
+                FloatingBar(model, status.state == "running", Modifier.align(Alignment.BottomCenter))
             }
         }
     }
@@ -730,6 +721,19 @@ fun App() {
     }
 
     Intro()
+
+    // Tutoriels interactifs : jamais pendant le guide d'accueil, l'analyse ou le menu ouvert.
+    LaunchedEffect(model.screen, model.guide, model.analyzing, model.drawer, Tour.active) {
+        if (model.guide || model.analyzing || model.drawer || Tour.active != null || Kids.on) return@LaunchedEffect
+        delay(1200)
+        if (model.screen == "home") Tour.autoNews(context, freshInstall)
+        Tour.auto(context, model.screen)
+    }
+    LaunchedEffect(model.screen) {
+        val running = Tour.active
+        if (running != null && running.screen != model.screen) Tour.active = null
+    }
+    TourHost()
 
     val link = clip
     if (link != null && !model.guide && model.screen == "home" && link != model.url) {

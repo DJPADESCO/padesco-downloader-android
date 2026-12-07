@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -309,16 +310,17 @@ fun StatusNotice(model: AppModel) {
 fun DiscoverRows(model: AppModel) {
     StatusNotice(model)
     val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) { Discover.load(context) }
+    LaunchedEffect(Features.discover) { if (Features.discover) Discover.load(context) }
     if (model.faves.isNotEmpty()) Shelf("Mes favoris", model.faves, model)
-    Discover.rows.forEach { (title, hits) ->
+    if (Features.discover) Discover.rows.forEach { (title, hits) ->
         val shown = hits.filter { !Sources.disabled(it.source) }
         if (shown.isNotEmpty()) Shelf(title, shown, model)
     }
 }
 
 @Composable
-fun IdleDownloads() {
+fun IdleDownloads(model: AppModel) {
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -327,5 +329,7 @@ fun IdleDownloads() {
         Icon(Ic.download, contentDescription = null, tint = Sky, modifier = Modifier.size(48.dp))
         Text("Aucun téléchargement en cours", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text("Choisis une vidéo ou une musique sur l'accueil.", color = Sky)
+    }
+    MenuButton(model, Modifier.align(Alignment.TopStart).padding(12.dp))
     }
 }

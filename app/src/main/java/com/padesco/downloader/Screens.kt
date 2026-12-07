@@ -136,6 +136,8 @@ class AppModel {
     var hits by mutableStateOf<List<Hit>>(emptyList())
     var hit by mutableStateOf<Hit?>(null)
     var phone by mutableStateOf(false)
+    var drawer by mutableStateOf(false)
+    var game by mutableStateOf<GameInfo?>(null)
 
     fun openWeb(address: String) {
         if (Kids.on && !Kids.allowsWeb(address)) {
@@ -435,6 +437,10 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuButton(model)
+            Logo()
+        }
         OutlinedTextField(
             value = model.url,
             onValueChange = { model.url = it },
@@ -453,7 +459,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().tourTarget("home.url")
         )
         if (model.url.isNotBlank()) {
             Button(
@@ -474,17 +480,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                 )
             }
         }
-        if (!Kids.on) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                "YouTube" to "https://m.youtube.com",
-                "TikTok" to "https://www.tiktok.com",
-                "Facebook" to "https://m.facebook.com",
-                "Instagram" to "https://www.instagram.com",
-                "Le web" to "https://duckduckgo.com"
-            ).forEach { (label, address) ->
-                FilterChip(selected = false, onClick = { model.openWeb(address) }, label = { Text(label, maxLines = 1, softWrap = false) })
-            }
-        }
+        HomeCards(model, actions)
 
         if (model.analyzing || model.engineBusy) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Sky, trackColor = NavyLight)
