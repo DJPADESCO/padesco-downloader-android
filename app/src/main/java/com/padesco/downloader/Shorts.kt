@@ -58,7 +58,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,9 +73,13 @@ object ShortsFeed {
     var error by mutableStateOf("")
     var position = 0
     var soundOff: Boolean? = null
+    var notice by mutableStateOf("")
 
+    private var sessionStarted = false
     private val seen = HashSet<String>()
     private val spare = ArrayList<Hit>()
+    private val pending = ArrayList<Hit>()
+    private val hints = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val warmed = HashSet<String>()
     private val streams = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
 
@@ -83,44 +91,92 @@ object ShortsFeed {
         true
     }
 
+    private fun rank(context: Context, hits: List<Hit>, weak: Set<String>): List<Hit> {
+        if (hits.size < 2) return hits
+        val weights = ShortsMemory.weights(context)
+        val tops = hits.groupBy { it.source }.mapValues { entry -> entry.value.maxOf { it.views } }
+        val scored = hits.map { hit ->
+            val creator = ShortsRank.creator(hit.note)
+            val value = ShortsRank.score(
+                ShortsRank.affinity(weights, ShortsRank.words(hit.title), creator),
+                ShortsRank.popularity(hit.views, tops[hit.source] ?: -1L),
+                ShortsRank.freshness(ShortsRank.ageDays(hit.date)),
+                Math.random()
+            )
+            Triple(value, hit, creator)
+        }.sortedByDescending { it.first }
+        val spread = ShortsRank.spread(scored.map { it.third }).map { scored[it].second }
+        return spread.sortedBy { if (it.source in weak) 1 else 0 }
+    }
+
+    private suspend fun admit(context: Context, want: Int): Int {
+        var added = 0
+        while (added < want && pending.isNotEmpty()) {
+            val group = ArrayList<Hit>()
+            while (group.size < 2 && pending.isNotEmpty()) group.add(pending.removeAt(0))
+            val results = coroutineScope {
+                group.map { hit -> async { hit to ShortsGate.validate(context, hit) } }.awaitAll()
+            }
+            for ((hit, good) in results) {
+                if (good) {
+                    list = list + hit
+                    added += 1
+                }
+            }
+        }
+        return added
+    }
+
     suspend fun load(context: Context, more: Boolean) {
         if (loading) return
         loading = true
         error = ""
         try {
+            if (!sessionStarted) {
+                sessionStarted = true
+                ShortsMemory.startSession(context)
+            }
             if (!more) {
                 ShortsSources.reset()
                 seen.clear()
                 spare.clear()
+                pending.clear()
+                list = emptyList()
                 position = 0
             }
-            ShortsSources.boost = ShortsMemory.queries(context, 4)
-            var fresh = emptyList<Hit>()
+            ShortsSources.boost = ShortsMemory.queries(context, 6)
+            val weak = ShortsGate.weak(context, listOf("YouTube", "Dailymotion", "PeerTube")).filter { !Sources.disabled(it) }.toSet()
+            ShortsSources.weak = weak
+            notice = if (weak.isEmpty()) "" else weak.joinToString(", ") + (if (weak.size > 1) " répondent mal : placées en dernier." else " répond mal : placée en dernier.")
             var failures = emptyMap<String, String>()
             var active = 0
             var tries = 0
-            while (fresh.isEmpty() && tries < 3) {
-                tries += 1
-                val batch = ShortsSources.fetch()
-                failures = batch.failures
-                active = batch.active
-                if (active == 0) break
-                val usable = batch.hits.filter { !Parental.blockedHit(context, it.url, it.title) && seen.add(it.url) }
-                val split = usable.partition { !ShortsMemory.hasSeen(context, it.url) }
-                spare.addAll(split.second)
-                fresh = split.first
+            var added = 0
+            while (added < 3 && tries < 4) {
+                if (pending.size < 3) {
+                    tries += 1
+                    val batch = ShortsSources.fetch()
+                    failures = batch.failures
+                    active = batch.active
+                    if (active == 0) break
+                    val usable = batch.hits.filter { !Parental.blockedHit(context, it.url, it.title) && seen.add(it.url) }
+                    val split = usable.partition { !ShortsMemory.hasSeen(context, it.url) }
+                    spare.addAll(split.second)
+                    pending.addAll(rank(context, split.first, weak))
+                }
+                added += admit(context, 3 - added)
             }
-            if (fresh.isEmpty() && spare.isNotEmpty()) {
-                fresh = spare.take(10)
-                spare.removeAll(fresh.toSet())
+            if (added == 0 && spare.isNotEmpty()) {
+                pending.addAll(spare.take(10))
+                spare.removeAll(spare.take(10).toSet())
+                added += admit(context, 3)
             }
-            list = if (more) list + fresh else fresh
             if (list.isEmpty()) {
                 error = when {
-                    active == 0 -> "Les sources vidéo sont indisponibles pour le moment."
+                    active == 0 && tries > 0 -> "Les sources vidéo sont indisponibles pour le moment."
                     !Errors.online(context) -> "Pas de connexion. Vérifie ton réseau puis réessaie."
                     failures.isNotEmpty() -> failures.values.first()
-                    else -> "Aucun Short vertical trouvé pour l'instant."
+                    else -> "Aucun Short lisible trouvé pour l'instant."
                 }
             }
         } finally {
@@ -142,10 +198,46 @@ object ShortsFeed {
         val limit = if (saving(context)) 360 else 720
         val found = withContext(Dispatchers.IO) { Finder.stream(hit, limit) }
         if (found != null) {
-            if (streams.size > 12) streams.clear()
+            if (streams.size > 30) streams.clear()
             streams[hit.url] = System.currentTimeMillis() to found
         }
         return found
+    }
+
+    fun hint(url: String): Int = hints[url] ?: 0
+
+    fun forgetHint(url: String) {
+        hints.remove(url)
+        streams.remove(url)
+    }
+
+    suspend fun alternative(context: Context, hit: Hit, from: Int): Pair<Int, ShortSource>? {
+        val limit = if (saving(context)) 360 else 720
+        return withContext(Dispatchers.IO) {
+            var step = from
+            var out: Pair<Int, ShortSource>? = null
+            while (step <= 3 && out == null) {
+                val found = try {
+                    when {
+                        step == 3 -> Engine.analyze(hit.url).preview?.let { ShortSource(it) }
+                        hit.source == "YouTube" || hit.source == "PeerTube" -> Tube.pick(hit.url, step, limit)
+                        else -> null
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                } catch (e: LinkageError) {
+                    null
+                }
+                if (found != null) {
+                    hints[hit.url] = step
+                    out = step to found
+                }
+                step += 1
+            }
+            out
+        }
     }
 
     suspend fun prefetch(context: Context, hit: Hit) {
@@ -234,15 +326,25 @@ fun ShortsScreen(model: AppModel) {
             MenuButton(model)
             Text("Shorts", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
+        if (ShortsFeed.notice.isNotEmpty()) {
+            Text(
+                ShortsFeed.notice,
+                color = Sky,
+                fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 14.dp, top = 58.dp, end = 14.dp)
+            )
+        }
     }
 }
 
 @Composable
 private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel, onMute: () -> Unit, onEnded: () -> Unit) {
     val context = LocalContext.current
-    var address by remember(hit.url) { mutableStateOf<String?>(null) }
+    var address by remember(hit.url) { mutableStateOf<ShortSource?>(null) }
     var problem by remember(hit.url) { mutableStateOf("") }
     var attempt by remember(hit.url) { mutableStateOf(0) }
+    var strategy by remember(hit.url) { mutableStateOf(0) }
+    var broken by remember(hit.url) { mutableStateOf(0) }
     val loop = !context.getSharedPreferences("padesco", Context.MODE_PRIVATE).getBoolean("shortsnext", true)
 
     LaunchedEffect(active, hit.url) {
@@ -252,9 +354,17 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
     LaunchedEffect(active, hit.url, attempt) {
         if (active && address == null && problem.isEmpty()) {
             var reason = ""
-            val found = try {
-                ShortsFeed.resolve(context, hit)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            val start = ShortsFeed.hint(hit.url)
+            val found: ShortSource? = try {
+                if (start > 0) {
+                    ShortsFeed.alternative(context, hit, start)?.let {
+                        strategy = it.first
+                        it.second
+                    }
+                } else {
+                    ShortsFeed.resolve(context, hit)?.let { ShortSource(it) }
+                }
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 reason = Sources.sentence(hit.source, e)
@@ -262,7 +372,30 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
             } catch (e: LinkageError) {
                 null
             }
-            if (found != null) address = found else problem = reason.ifEmpty { "Lecture impossible pour cette vidéo." }
+            if (found != null) {
+                address = found
+            } else {
+                ShortsGate.fail(context, hit)
+                problem = reason.ifEmpty { "Lecture impossible pour cette vidéo." }
+            }
+        }
+    }
+
+    LaunchedEffect(broken) {
+        if (broken == 0) return@LaunchedEffect
+        val next = try {
+            ShortsFeed.alternative(context, hit, strategy + 1)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (next != null) {
+            strategy = next.first
+            address = next.second
+        } else {
+            ShortsGate.fail(context, hit)
+            problem = "Lecture impossible pour cette vidéo."
         }
     }
 
@@ -276,7 +409,7 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val ready = address
         if (active && ready != null && problem.isEmpty()) {
-            ShortPlayer(hit, ready, muted, loop, ShortsFeed.saving(context), onEnded) { problem = "Lecture impossible pour cette vidéo." }
+            ShortPlayer(hit, ready, muted, loop, ShortsFeed.saving(context), onEnded) { broken += 1 }
         } else {
             Thumbnail(hit.image, Modifier.fillMaxSize())
             if (problem.isNotEmpty()) {
@@ -286,8 +419,11 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
                 ) {
                     Text(problem, color = Color.White, textAlign = TextAlign.Center)
                     TextButton(onClick = {
+                        ShortsFeed.forgetHint(hit.url)
                         address = null
                         problem = ""
+                        strategy = 0
+                        broken = 0
                         attempt += 1
                     }) { Text("Réessayer", color = Sky) }
                 }
@@ -322,28 +458,53 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
                 ShortsMemory.record(context, hit, 2.0)
             }
             Round(if (muted) Ic.volumeOff else Ic.sound, if (muted) "Activer le son" else "Couper le son", Color(0x99000000)) { onMute() }
+            Round(Ic.close, "Moins comme ça", Color(0x99000000)) {
+                ShortsMemory.record(context, hit, -3.0)
+                onEnded()
+            }
         }
     }
 }
 
+private class WatchStats {
+    var startedAt = 0L
+    var best = 0f
+    var completed = false
+    var reported = false
+}
+
 @Composable
-private fun ShortPlayer(hit: Hit, url: String, muted: Boolean, loop: Boolean, saving: Boolean, onEnded: () -> Unit, onError: () -> Unit) {
+private fun ShortPlayer(hit: Hit, source: ShortSource, muted: Boolean, loop: Boolean, saving: Boolean, onEnded: () -> Unit, onError: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    var paused by remember(url) { mutableStateOf(false) }
-    var loading by remember(url) { mutableStateOf(true) }
-    var progress by remember(url) { mutableStateOf(0f) }
-    var lacking by remember(url) { mutableStateOf(false) }
-    var tried by remember(url) { mutableStateOf(false) }
-    var silent by remember(url) { mutableStateOf(false) }
+    val url = source.video
+    val key = source.video + "|" + (source.audio ?: "")
+    var paused by remember(key) { mutableStateOf(false) }
+    var loading by remember(key) { mutableStateOf(true) }
+    var progress by remember(key) { mutableStateOf(0f) }
+    var lacking by remember(key) { mutableStateOf(false) }
+    var tried by remember(key) { mutableStateOf(source.audio != null) }
+    var silent by remember(key) { mutableStateOf(false) }
+    val watch = remember(key) { WatchStats() }
     val factory = remember { ShortsCache.factory(context) }
-    val player = remember(url) {
+    val player = remember(key) {
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
             .build()
             .apply {
                 if (saving) trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(854, 854).build()
-                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+                val extra = source.audio
+                if (extra == null) {
+                    setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+                } else {
+                    val maker = DefaultMediaSourceFactory(factory)
+                    setMediaSource(
+                        MergingMediaSource(
+                            maker.createMediaSource(MediaItem.fromUri(Uri.parse(url))),
+                            maker.createMediaSource(MediaItem.fromUri(Uri.parse(extra)))
+                        )
+                    )
+                }
                 prepare()
                 playWhenReady = true
             }
@@ -355,7 +516,15 @@ private fun ShortPlayer(hit: Hit, url: String, muted: Boolean, loop: Boolean, sa
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 loading = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
-                if (state == Player.STATE_ENDED) onEnded()
+                if (state == Player.STATE_READY && watch.startedAt == 0L) watch.startedAt = android.os.SystemClock.elapsedRealtime()
+                if (state == Player.STATE_ENDED) {
+                    watch.completed = true
+                    onEnded()
+                }
+            }
+
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) watch.completed = true
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -363,7 +532,11 @@ private fun ShortPlayer(hit: Hit, url: String, muted: Boolean, loop: Boolean, sa
                 val sound = tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }
                 lacking = video && !sound
                 if (sound) silent = false
-                if (video && !sound && tried) silent = true
+                if (video && !sound && tried && !watch.reported) {
+                    silent = true
+                    watch.reported = true
+                    ShortsGate.record(context, hit.source, false)
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -377,6 +550,11 @@ private fun ShortPlayer(hit: Hit, url: String, muted: Boolean, loop: Boolean, sa
         player.addListener(listener)
         owner.lifecycle.addObserver(observer)
         onDispose {
+            if (watch.startedAt > 0L) {
+                val seconds = (android.os.SystemClock.elapsedRealtime() - watch.startedAt) / 1000.0
+                val points = ShortsRank.points(watch.best, watch.completed, seconds)
+                if (points != 0.0) ShortsMemory.record(context, hit, points)
+            }
             owner.lifecycle.removeObserver(observer)
             player.removeListener(listener)
             player.release()
@@ -390,6 +568,10 @@ private fun ShortPlayer(hit: Hit, url: String, muted: Boolean, loop: Boolean, sa
         }
         if (extra == null) {
             silent = true
+            if (!watch.reported) {
+                watch.reported = true
+                ShortsGate.record(context, hit.source, false)
+            }
             return@LaunchedEffect
         }
         val maker = DefaultMediaSourceFactory(factory)
@@ -405,6 +587,7 @@ private fun ShortPlayer(hit: Hit, url: String, muted: Boolean, loop: Boolean, sa
         while (true) {
             val total = player.duration
             progress = if (total > 0L) (player.currentPosition.toFloat() / total).coerceIn(0f, 1f) else 0f
+            if (progress > watch.best) watch.best = progress
             delay(250)
         }
     }

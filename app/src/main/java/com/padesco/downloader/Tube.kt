@@ -40,6 +40,8 @@ private object Web : Downloader() {
     }
 }
 
+class ShortSource(val video: String, val audio: String? = null)
+
 object Tube {
     @Volatile
     private var ready = false
@@ -122,6 +124,30 @@ object Tube {
         }
         lastError = failure
         return null
+    }
+
+    fun pick(url: String, strategy: Int, maxHeight: Int): ShortSource? = try {
+        init()
+        val info = StreamInfo.getInfo(url)
+        when (strategy) {
+            0 -> {
+                val progressive = info.videoStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                (progressive.filter { it.height <= maxHeight }.maxByOrNull { it.height } ?: progressive.minByOrNull { it.height })
+                    ?.content?.let { ShortSource(it) }
+            }
+            1 -> info.hlsUrl?.takeIf { it.isNotEmpty() }?.let { ShortSource(it) }
+            2 -> {
+                val only = info.videoOnlyStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                val video = (only.filter { it.height <= maxHeight }.maxByOrNull { it.height } ?: only.minByOrNull { it.height })?.content
+                val audio = info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }.maxByOrNull { it.averageBitrate }?.content
+                if (video != null && audio != null) ShortSource(video, audio) else null
+            }
+            else -> null
+        }
+    } catch (e: Exception) {
+        null
+    } catch (e: LinkageError) {
+        null
     }
 
     fun related(url: String): List<Hit> = try {

@@ -1,0 +1,1 @@
+Shorts: only playable videos are shown (checked before display), several playback methods on failure, suggestions ranked by your tastes, new "Less like this" button.

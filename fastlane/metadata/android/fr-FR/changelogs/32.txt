@@ -1,0 +1,1 @@
+Shorts : seules les vidéos lisibles s'affichent (vérification avant l'affichage), plusieurs méthodes de lecture en cas d'échec, suggestions classées selon tes goûts, bouton « Moins comme ça ».

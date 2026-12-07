@@ -10,12 +10,6 @@ object ShortsMemory {
     private const val MAX_SEEN = 400
     private const val MAX_TASTE = 120
 
-    private val stop = setOf(
-        "avec", "dans", "pour", "plus", "tout", "tous", "cette", "comme", "mais", "sans", "very", "with", "from", "that",
-        "this", "have", "what", "your", "short", "shorts", "video", "vidéo", "videos", "vidéos", "officiel", "official",
-        "part", "live", "full", "best", "les", "des", "une", "est", "pas", "sur", "que", "qui"
-    )
-
     private var seenCache: LinkedHashSet<String>? = null
 
     private fun prefs(context: Context) = context.getSharedPreferences("padesco", Context.MODE_PRIVATE)
@@ -42,16 +36,6 @@ object ShortsMemory {
         return out
     }
 
-    private fun words(title: String): List<String> =
-        title.lowercase()
-            .split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length >= 4 && it !in stop && !it.all { c -> c.isDigit() } }
-            .distinct()
-            .take(8)
-
-    private fun creator(hit: Hit): String? =
-        hit.note.split(" · ").drop(2).joinToString(" · ").trim().lowercase().takeIf { it.length >= 2 }
-
     @Synchronized
     fun hasSeen(context: Context, url: String): Boolean = seenSet(context).contains(url)
 
@@ -71,10 +55,10 @@ object ShortsMemory {
     fun record(context: Context, hit: Hit, points: Double) {
         if (Kids.active(context)) return
         val map = taste(context)
-        words(hit.title).forEach { word ->
+        ShortsRank.words(hit.title).forEach { word ->
             map["w:$word"] = (map["w:$word"] ?: 0.0) + points
         }
-        creator(hit)?.let { name ->
+        ShortsRank.creator(hit.note)?.let { name ->
             map["c:$name"] = (map["c:$name"] ?: 0.0) + points * 1.5
         }
         map.entries.removeAll { Math.abs(it.value) < 0.01 }
@@ -86,6 +70,18 @@ object ShortsMemory {
         map.forEach { (key, value) -> data.put(key, value) }
         prefs(context).edit().putString(TASTE, data.toString()).apply()
         if (points >= 2.0) Taste.add(context, hit.title)
+    }
+
+    @Synchronized
+    fun weights(context: Context): Map<String, Double> = if (Kids.active(context)) emptyMap() else taste(context)
+
+    @Synchronized
+    fun startSession(context: Context) {
+        if (Kids.active(context)) return
+        val kept = ShortsRank.decay(taste(context), 0.97)
+        val data = JSONObject()
+        kept.forEach { (key, value) -> data.put(key, value) }
+        prefs(context).edit().putString(TASTE, data.toString()).apply()
     }
 
     @Synchronized

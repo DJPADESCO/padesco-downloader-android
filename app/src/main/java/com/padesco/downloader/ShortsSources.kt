@@ -29,6 +29,9 @@ object ShortsSources {
 
     @Volatile
     var boost: List<String> = emptyList()
+
+    @Volatile
+    var weak: Set<String> = emptySet()
     private var order = queries.shuffled()
     private val rounds = HashMap<String, Int>()
     private val pages = HashMap<String, Pair<SearchExtractor, Page?>>()
@@ -46,12 +49,15 @@ object ShortsSources {
         rounds[source] = round + 1
         val extra = boost
         return (0 until 2).map { step ->
-            val n = round * 2 + step
-            if (step == 1 && round % 2 == 0 && extra.isNotEmpty()) {
-                val turn = round / 2
-                extra[turn % extra.size] to turn / extra.size
+            val k = round * 2 + step
+            if (extra.isNotEmpty() && ShortsRank.profileIndex(k)) {
+                val slot = ShortsRank.profileSlot(k)
+                extra[slot % extra.size] to slot / extra.size
+            } else if (extra.isNotEmpty()) {
+                val slot = ShortsRank.discoverySlot(k)
+                order[slot % order.size] to slot / order.size
             } else {
-                order[n % order.size] to n / order.size
+                order[k % order.size] to k / order.size
             }
         }
     }
@@ -97,7 +103,8 @@ object ShortsSources {
                 }
             }
         }.awaitAll()
-        ShortsBatch(interleave(lists.map { it.shuffled() }), failures, active.size)
+        val ranked = active.zip(lists).sortedBy { if (it.first in weak) 1 else 0 }.map { it.second.shuffled() }
+        ShortsBatch(interleave(ranked), failures, active.size)
     }
 
     private fun interleave(lists: List<List<Hit>>): List<Hit> {
