@@ -44,6 +44,7 @@ object Worker {
 
     private fun playlist(context: Context, urls: List<String>, choice: Choice, shouldStop: () -> Boolean, update: (Float, String) -> Unit): String {
         var done = 0
+        val failed = mutableListOf<Int>()
         urls.forEachIndexed { index, link ->
             if (shouldStop()) throw CancellationException("arrêté")
             val folder = tempFolder(context, tag(link, choice))
@@ -56,9 +57,11 @@ object Worker {
                 throw e
             } catch (e: Exception) {
                 if (shouldStop()) throw CancellationException("arrêté")
+                failed.add(index + 1)
             }
         }
         if (done == 0) throw IllegalStateException("Aucun élément n'a pu être téléchargé.")
+        if (failed.isNotEmpty()) throw IllegalStateException("$done sur ${urls.size} élément(s) téléchargé(s). Éléments en erreur : ${failed.joinToString(", ")}.")
         return "$done sur ${urls.size} élément(s)"
     }
 
