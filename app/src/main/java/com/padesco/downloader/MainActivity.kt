@@ -290,6 +290,9 @@ fun App() {
 
     LaunchedEffect(Unit) {
         model.interrupted = JobStore.wasInterrupted(context) && DownloadState.flow.value.state == "idle"
+        if (DownloadState.queue.value.isEmpty() && DownloadState.flow.value.state != "running") {
+            DownloadState.queue.value = JobStore.loadQueue(context)
+        }
         model.engineBusy = true
         model.engine = "Préparation du moteur..."
         try {
@@ -431,6 +434,7 @@ fun App() {
         }
         if (DownloadState.flow.value.state == "running") {
             DownloadState.queue.value = DownloadState.queue.value + request
+            JobStore.saveQueue(context, DownloadState.queue.value)
             Toast.makeText(context, "Ajouté à la file d'attente", Toast.LENGTH_SHORT).show()
             model.screen = "home"
             return
@@ -628,6 +632,8 @@ fun App() {
         resume = { JobStore.last(context)?.let { startJob(it) } },
         ignore = {
             JobStore.end(context)
+            DownloadState.queue.value = emptyList()
+            JobStore.saveQueue(context, emptyList())
             model.interrupted = false
         },
         checkUpdate = { checkUpdate(true) },

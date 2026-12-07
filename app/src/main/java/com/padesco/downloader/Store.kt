@@ -28,6 +28,8 @@ object JobStore {
 
     private const val DONE = "jobdone"
 
+    private const val QUEUE = "jobqueue"
+
     fun begin(context: Context, request: JobRequest) {
         val raw = toJson(request).toString()
         val preferences = prefs(context)
@@ -42,6 +44,22 @@ object JobStore {
         val editor = prefs(context).edit().putBoolean("running", false)
         if (!keepDone) editor.remove(DONE)
         editor.apply()
+    }
+
+    fun saveQueue(context: Context, queue: List<JobRequest>) {
+        val array = JSONArray()
+        queue.forEach { array.put(toJson(it)) }
+        prefs(context).edit().putString(QUEUE, array.toString()).apply()
+    }
+
+    fun loadQueue(context: Context): List<JobRequest> {
+        val raw = prefs(context).getString(QUEUE, null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { fromJson(array.getJSONObject(it)) }
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     fun markDone(context: Context, url: String) {
