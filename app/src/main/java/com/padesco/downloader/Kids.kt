@@ -30,16 +30,21 @@ class KidsCategory(
 object Kids {
     var on by mutableStateOf(false)
     var age by mutableStateOf(0)
-    var strict by mutableStateOf(true)
+    var strict by mutableStateOf(false)
     var items by mutableStateOf<List<KidsItem>>(emptyList())
     var sources by mutableStateOf<Set<String>>(emptySet())
     var words by mutableStateOf<List<String>>(emptyList())
     var watching by mutableStateOf(false)
+    var hiddenCategories by mutableStateOf<Set<String>>(emptySet())
     private var plays: Map<String, Int> = emptyMap()
 
     val ages = listOf("3-6 ans", "7-10 ans", "11-14 ans")
 
     // Sources proposables en mode élargi (par défaut aucune n'est cochée).
+    val defaultSources = setOf(
+        "YouTube", "Dailymotion", "PeerTube", "Internet Archive", "Openverse", "Wikimedia", "Podcasts", "NASA", "Gutenberg"
+    )
+
     val allSources = listOf(
         "YouTube", "Dailymotion", "PeerTube", "Internet Archive", "SoundCloud", "Bandcamp",
         "Audius", "Jamendo", "Openverse", "Wikimedia", "Podcasts", "NASA", "Gutenberg"
@@ -56,7 +61,7 @@ object Kids {
             )
         ),
         KidsCategory(
-            "films", "Films et séries", "🍿", Color(0xFFF76808), "video",
+            "films", "Films et séries", "🍿", Color(0xFF2BA5A0), "video",
             listOf("Internet Archive", "YouTube", "PeerTube"),
             listOf(
                 listOf("film d'animation pour enfants", "série animée pour enfants"),
@@ -127,7 +132,7 @@ object Kids {
 
     private fun prefs(context: Context) = context.getSharedPreferences("padesco", Context.MODE_PRIVATE)
 
-    fun active(context: Context): Boolean = prefs(context).getBoolean("kids", false) && Parental.on(context)
+    fun active(context: Context): Boolean = prefs(context).getBoolean("kids", false)
 
     fun blockedHost(context: Context, host: String): Boolean = active(context) && hosts.any { host.contains(it) }
 
@@ -147,10 +152,16 @@ object Kids {
     // ---------- Données ----------
     fun load(context: Context) {
         val saved = prefs(context)
-        on = saved.getBoolean("kids", false) && Parental.on(context)
+        on = saved.getBoolean("kids", false)
         age = saved.getInt("kidsage", 0).coerceIn(0, 2)
-        strict = saved.getBoolean("kidsstrict", true)
-        sources = (saved.getString("kidssources", "") ?: "").split("|").filter { it in allSources }.toSet()
+        hiddenCategories = (saved.getString("kidshidden", "") ?: "").split("|").filter { id -> categories.any { it.id == id } }.toSet()
+        KidsGames.load(context)
+        strict = saved.getBoolean("kidsstrict", false)
+        sources = if (saved.contains("kidssources")) {
+            (saved.getString("kidssources", "") ?: "").split("|").filter { it in allSources }.toSet()
+        } else {
+            defaultSources
+        }
         words = (saved.getString("kidswords", "") ?: "").split("|").filter { it.isNotBlank() }
         items = try {
             val array = JSONArray(saved.getString("kidsitems", "[]"))
@@ -189,16 +200,13 @@ object Kids {
     }
 
     // ---------- Mode ----------
-    // Refusé tant qu'aucun code parental n'existe.
     fun enable(context: Context): Boolean {
-        if (!Parental.on(context)) return false
         prefs(context).edit().putBoolean("kids", true).apply()
         watching = false
         on = true
         return true
     }
 
-    // À appeler seulement après vérification du code parental.
     fun disable(context: Context) {
         prefs(context).edit().putBoolean("kids", false).apply()
         watching = false
@@ -209,6 +217,11 @@ object Kids {
     fun setAge(context: Context, value: Int) {
         age = value.coerceIn(0, 2)
         prefs(context).edit().putInt("kidsage", age).apply()
+    }
+
+    fun toggleCategory(context: Context, id: String) {
+        hiddenCategories = if (id in hiddenCategories) hiddenCategories - id else hiddenCategories + id
+        prefs(context).edit().putString("kidshidden", hiddenCategories.joinToString("|")).apply()
     }
 
     fun setStrict(context: Context, value: Boolean) {
@@ -248,7 +261,7 @@ object Kids {
     }
 
     // Contenus validés visibles pour la tranche d'âge de l'enfant.
-    fun visible(): List<KidsItem> = items.filter { it.age <= age }
+    fun visible(): List<KidsItem> = items.filter { it.age <= age && it.category !in hiddenCategories }
 
     fun inCategory(id: String): List<KidsItem> = visible().filter { it.category == id }
 

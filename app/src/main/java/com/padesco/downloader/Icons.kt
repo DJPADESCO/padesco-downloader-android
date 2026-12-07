@@ -81,6 +81,19 @@ object Ic {
     val expand = make("M8 3H5a2 2 0 0 0 -2 2v3M21 8V5a2 2 0 0 0 -2 -2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2 -2v-3")
     val lock = make("M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1H6a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1M8 11V7a4 4 0 0 1 8 0v4")
 
+    val menu = make("M4 6h16M4 12h16M4 18h16")
+    val compass = make("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M15.5 8.5l-2 5 -5 2 2 -5z")
+    val gamepad = make("M7 8h10a5 5 0 0 1 5 5v1a3 3 0 0 1 -5.2 2L15 14H9l-1.8 2A3 3 0 0 1 2 14v-1a5 5 0 0 1 5 -5M8 10v4M6 12h4M16 11h0.01M18 13h0.01")
+    val shorts = make("M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2H8a2 2 0 0 1 -2 -2V5a2 2 0 0 1 2 -2M10.5 9.5l4 2.5 -4 2.5z")
+    val globe = make("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3 -3 15 0 18")
+    val plus = make("M12 5v14M5 12h14")
+    val trash = make("M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1 -13M9 7V4h6v3")
+    val kids = make("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M8 14a4 4 0 0 0 8 0M9 9.5h0.01M15 9.5h0.01")
+    val bulb = make("M9 18h6M10 21h4M12 3a6 6 0 0 0 -4 10.5V15h8v-1.5A6 6 0 0 0 12 3")
+    val volumeOff = make("M4 9v6h4l5 4V5L8 9zM17 9l4 6M21 9l-4 6")
+    val heart = make("M12 20s-7 -4.5 -7 -10a4 4 0 0 1 7 -2.5A4 4 0 0 1 19 10c0 5.500 -7 10 -7 10z")
+    val heartFull = make("M12 20s-7 -4.5 -7 -10a4 4 0 0 1 7 -2.5A4 4 0 0 1 19 10c0 5.500 -7 10 -7 10z", true)
+
     fun kind(value: String): ImageVector = when (value) {
         "audio" -> note
         "image" -> image

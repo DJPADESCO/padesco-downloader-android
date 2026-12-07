@@ -84,15 +84,14 @@ object Parental {
     }
 
     fun blockedAddress(context: Context, address: String): Boolean {
-        if (!on(context)) return false
         val host = Uri.parse(address).host?.lowercase() ?: return false
-        return hosts.any { host.contains(it) } || Kids.blockedHost(context, host)
+        return (!Adult.allowed(context) && hosts.any { host.contains(it) }) || Kids.blockedHost(context, host)
     }
 
     fun blockedText(context: Context, text: String): Boolean =
-        on(context) && (words.containsMatchIn(text) || Kids.blockedWords(context, text))
+        (!Adult.allowed(context) && words.containsMatchIn(text)) || Kids.blockedWords(context, text)
 
     // Résultat de recherche : adresse ou titre bloqué (utilisé pour filtrer les listes).
     fun blockedHit(context: Context, address: String, title: String): Boolean =
-        on(context) && (blockedAddress(context, address) || blockedText(context, title))
+        blockedAddress(context, address) || blockedText(context, title)
 }
