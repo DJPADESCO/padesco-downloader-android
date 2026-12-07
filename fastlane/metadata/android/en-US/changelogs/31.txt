@@ -1,0 +1,1 @@
+Shorts: resumes at the same video, already-seen videos not shown again, suggestions based on your tastes (like, share, download), cache and preloading, sound repair, data-saving mode.

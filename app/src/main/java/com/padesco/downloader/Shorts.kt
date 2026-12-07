@@ -4,6 +4,7 @@ package com.padesco.downloader
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -48,12 +49,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -64,9 +67,21 @@ object ShortsFeed {
     var list by mutableStateOf<List<Hit>>(emptyList())
     var loading by mutableStateOf(false)
     var error by mutableStateOf("")
+    var position = 0
+    var soundOff: Boolean? = null
 
     private val seen = HashSet<String>()
+    private val spare = ArrayList<Hit>()
+    private val warmed = HashSet<String>()
     private val streams = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+
+    fun saving(context: Context): Boolean = context.getSharedPreferences("padesco", Context.MODE_PRIVATE).getBoolean("shortsdata", true)
+
+    private fun metered(context: Context): Boolean = try {
+        (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+    } catch (e: Exception) {
+        true
+    }
 
     suspend fun load(context: Context, more: Boolean) {
         if (loading) return
@@ -76,7 +91,10 @@ object ShortsFeed {
             if (!more) {
                 ShortsSources.reset()
                 seen.clear()
+                spare.clear()
+                position = 0
             }
+            ShortsSources.boost = ShortsMemory.queries(context, 4)
             var fresh = emptyList<Hit>()
             var failures = emptyMap<String, String>()
             var active = 0
@@ -87,7 +105,14 @@ object ShortsFeed {
                 failures = batch.failures
                 active = batch.active
                 if (active == 0) break
-                fresh = batch.hits.filter { !Parental.blockedHit(context, it.url, it.title) && seen.add(it.url) }
+                val usable = batch.hits.filter { !Parental.blockedHit(context, it.url, it.title) && seen.add(it.url) }
+                val split = usable.partition { !ShortsMemory.hasSeen(context, it.url) }
+                spare.addAll(split.second)
+                fresh = split.first
+            }
+            if (fresh.isEmpty() && spare.isNotEmpty()) {
+                fresh = spare.take(10)
+                spare.removeAll(fresh.toSet())
             }
             list = if (more) list + fresh else fresh
             if (list.isEmpty()) {
@@ -112,9 +137,10 @@ object ShortsFeed {
         return entry.second
     }
 
-    suspend fun resolve(hit: Hit): String? {
+    suspend fun resolve(context: Context, hit: Hit): String? {
         cached(hit.url)?.let { return it }
-        val found = withContext(Dispatchers.IO) { Finder.stream(hit) }
+        val limit = if (saving(context)) 360 else 720
+        val found = withContext(Dispatchers.IO) { Finder.stream(hit, limit) }
         if (found != null) {
             if (streams.size > 12) streams.clear()
             streams[hit.url] = System.currentTimeMillis() to found
@@ -122,9 +148,12 @@ object ShortsFeed {
         return found
     }
 
-    suspend fun prefetch(hit: Hit) {
+    suspend fun prefetch(context: Context, hit: Hit) {
         try {
-            resolve(hit)
+            val address = resolve(context, hit) ?: return
+            if (saving(context) && metered(context)) return
+            val first = synchronized(warmed) { warmed.add(address) }
+            if (first) withContext(Dispatchers.IO) { ShortsCache.warm(context, address) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -139,7 +168,7 @@ fun ShortsScreen(model: AppModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("padesco", Context.MODE_PRIVATE) }
-    var muted by remember { mutableStateOf(prefs.getBoolean("shortsmute", false)) }
+    var muted by remember { mutableStateOf(ShortsFeed.soundOff ?: prefs.getBoolean("shortsmute", false)) }
     val list = ShortsFeed.list
     LaunchedEffect(Unit) { if (ShortsFeed.list.isEmpty()) ShortsFeed.load(context, false) }
 
@@ -160,7 +189,8 @@ fun ShortsScreen(model: AppModel) {
                 }
             }
         } else {
-            val pager = rememberPagerState { list.size }
+            val pager = rememberPagerState(initialPage = ShortsFeed.position.coerceIn(0, list.size - 1)) { list.size }
+            LaunchedEffect(pager.currentPage) { ShortsFeed.position = pager.currentPage }
             LaunchedEffect(pager.currentPage, list.size) {
                 var tries = 0
                 while (pager.currentPage >= ShortsFeed.list.size - 3 && tries < 3) {
@@ -172,8 +202,8 @@ fun ShortsScreen(model: AppModel) {
                 }
             }
             LaunchedEffect(pager.currentPage, list.size) {
-                list.getOrNull(pager.currentPage + 1)?.let { ShortsFeed.prefetch(it) }
-                list.getOrNull(pager.currentPage + 2)?.let { ShortsFeed.prefetch(it) }
+                list.getOrNull(pager.currentPage + 1)?.let { ShortsFeed.prefetch(context, it) }
+                list.getOrNull(pager.currentPage + 2)?.let { ShortsFeed.prefetch(context, it) }
             }
             VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                 val hit = list[page]
@@ -184,7 +214,7 @@ fun ShortsScreen(model: AppModel) {
                     model = model,
                     onMute = {
                         muted = !muted
-                        prefs.edit().putBoolean("shortsmute", muted).apply()
+                        ShortsFeed.soundOff = muted
                     },
                     onEnded = { if (page + 1 < list.size) scope.launch { pager.animateScrollToPage(page + 1) } }
                 )
@@ -215,11 +245,15 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
     var attempt by remember(hit.url) { mutableStateOf(0) }
     val loop = !context.getSharedPreferences("padesco", Context.MODE_PRIVATE).getBoolean("shortsnext", true)
 
+    LaunchedEffect(active, hit.url) {
+        if (active) ShortsMemory.markSeen(context, hit)
+    }
+
     LaunchedEffect(active, hit.url, attempt) {
         if (active && address == null && problem.isEmpty()) {
             var reason = ""
             val found = try {
-                ShortsFeed.resolve(hit)
+                ShortsFeed.resolve(context, hit)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -242,7 +276,7 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val ready = address
         if (active && ready != null && problem.isEmpty()) {
-            ShortPlayer(ready, muted, loop, onEnded) { problem = "Lecture impossible pour cette vidéo." }
+            ShortPlayer(hit, ready, muted, loop, ShortsFeed.saving(context), onEnded) { problem = "Lecture impossible pour cette vidéo." }
         } else {
             Thumbnail(hit.image, Modifier.fillMaxSize())
             if (problem.isNotEmpty()) {
@@ -276,11 +310,16 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
         ) {
             Round(if (liked) Ic.heartFull else Ic.heart, if (liked) "Retirer des favoris" else "Ajouter aux favoris", Color(0x99000000), if (liked) Color(0xFFFF5C7A) else Color.White) {
                 model.faves = Faves.toggle(context, hit)
+                ShortsMemory.record(context, hit, if (liked) -3.0 else 3.0)
             }
-            Round(Ic.download, "Télécharger", Color(0x99000000)) { DownloadState.shared.value = hit.url }
+            Round(Ic.download, "Télécharger", Color(0x99000000)) {
+                DownloadState.shared.value = hit.url
+                ShortsMemory.record(context, hit, 2.0)
+            }
             Round(Ic.share, "Partager", Color(0x99000000)) {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, hit.title + "\n" + hit.url)
                 context.startActivity(Intent.createChooser(send, "Partager"))
+                ShortsMemory.record(context, hit, 2.0)
             }
             Round(if (muted) Ic.volumeOff else Ic.sound, if (muted) "Activer le son" else "Couper le son", Color(0x99000000)) { onMute() }
         }
@@ -288,21 +327,22 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
 }
 
 @Composable
-private fun ShortPlayer(url: String, muted: Boolean, loop: Boolean, onEnded: () -> Unit, onError: () -> Unit) {
+private fun ShortPlayer(hit: Hit, url: String, muted: Boolean, loop: Boolean, saving: Boolean, onEnded: () -> Unit, onError: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var paused by remember(url) { mutableStateOf(false) }
     var loading by remember(url) { mutableStateOf(true) }
     var progress by remember(url) { mutableStateOf(0f) }
+    var lacking by remember(url) { mutableStateOf(false) }
+    var tried by remember(url) { mutableStateOf(false) }
+    var silent by remember(url) { mutableStateOf(false) }
+    val factory = remember { ShortsCache.factory(context) }
     val player = remember(url) {
-        val factory = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(10000)
-            .setReadTimeoutMs(15000)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
             .build()
             .apply {
+                if (saving) trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(854, 854).build()
                 setMediaItem(MediaItem.fromUri(Uri.parse(url)))
                 prepare()
                 playWhenReady = true
@@ -316,6 +356,14 @@ private fun ShortPlayer(url: String, muted: Boolean, loop: Boolean, onEnded: () 
             override fun onPlaybackStateChanged(state: Int) {
                 loading = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
                 if (state == Player.STATE_ENDED) onEnded()
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                val video = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
+                val sound = tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }
+                lacking = video && !sound
+                if (sound) silent = false
+                if (video && !sound && tried) silent = true
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -333,6 +381,25 @@ private fun ShortPlayer(url: String, muted: Boolean, loop: Boolean, onEnded: () 
             player.removeListener(listener)
             player.release()
         }
+    }
+    LaunchedEffect(lacking) {
+        if (!lacking || tried) return@LaunchedEffect
+        tried = true
+        val extra = withContext(Dispatchers.IO) {
+            if (hit.source == "YouTube" || hit.source == "PeerTube") Tube.stream(hit.url, true) else null
+        }
+        if (extra == null) {
+            silent = true
+            return@LaunchedEffect
+        }
+        val maker = DefaultMediaSourceFactory(factory)
+        val merged = MergingMediaSource(
+            maker.createMediaSource(MediaItem.fromUri(Uri.parse(url))),
+            maker.createMediaSource(MediaItem.fromUri(Uri.parse(extra)))
+        )
+        player.setMediaSource(merged, player.currentPosition)
+        player.prepare()
+        player.playWhenReady = !paused
     }
     LaunchedEffect(player) {
         while (true) {
@@ -352,6 +419,14 @@ private fun ShortPlayer(url: String, muted: Boolean, loop: Boolean, onEnded: () 
             modifier = Modifier.fillMaxSize()
         )
         if (loading) CircularProgressIndicator(color = Sky)
+        if (silent) {
+            Text(
+                "Cette vidéo n'a pas de son",
+                color = Color.White,
+                fontSize = 13.sp,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
         if (paused) Icon(Ic.play, contentDescription = "Lecture", tint = Color(0xCCFFFFFF), modifier = Modifier.size(72.dp))
         LinearProgressIndicator(
             progress = { progress },

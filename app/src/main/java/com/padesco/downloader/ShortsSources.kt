@@ -26,6 +26,9 @@ object ShortsSources {
     )
 
     private val names = listOf("YouTube", "Dailymotion", "PeerTube")
+
+    @Volatile
+    var boost: List<String> = emptyList()
     private var order = queries.shuffled()
     private val rounds = HashMap<String, Int>()
     private val pages = HashMap<String, Pair<SearchExtractor, Page?>>()
@@ -41,9 +44,15 @@ object ShortsSources {
     private fun next(source: String): List<Pair<String, Int>> {
         val round = rounds[source] ?: 0
         rounds[source] = round + 1
+        val extra = boost
         return (0 until 2).map { step ->
             val n = round * 2 + step
-            order[n % order.size] to n / order.size
+            if (step == 1 && round % 2 == 0 && extra.isNotEmpty()) {
+                val turn = round / 2
+                extra[turn % extra.size] to turn / extra.size
+            } else {
+                order[n % order.size] to n / order.size
+            }
         }
     }
 

@@ -395,6 +395,7 @@ private fun ExtraSettings(model: AppModel) {
     var engine by remember { mutableStateOf(Explorer.engine(context).id) }
     var muted by remember { mutableStateOf(prefs.getBoolean("shortsmute", false)) }
     var autoNext by remember { mutableStateOf(prefs.getBoolean("shortsnext", true)) }
+    var saving by remember { mutableStateOf(prefs.getBoolean("shortsdata", true)) }
     var note by remember { mutableStateOf("") }
 
     Section("Fonctionnalités") {
@@ -450,6 +451,16 @@ private fun ExtraSettings(model: AppModel) {
                 prefs.edit().putBoolean("shortsnext", it).apply()
             })
         }
+        Line(Ic.down, "Économie de données", "Qualité réduite et pas de préchargement sur données mobiles") {
+            Switch(checked = saving, onCheckedChange = {
+                saving = it
+                prefs.edit().putBoolean("shortsdata", it).apply()
+            })
+        }
+        Line(Ic.trash, "Effacer l'historique des Shorts", "Vidéos vues et goûts gardés sur ce téléphone", onClick = {
+            ShortsMemory.clear(context)
+            note = "Historique des Shorts effacé."
+        })
     }
     Section("Tutoriels") {
         Tour.all.forEach { def ->

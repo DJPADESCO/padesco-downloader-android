@@ -95,10 +95,10 @@ object Finder {
         return scored.sortedByDescending { it.first }.map { it.second }.distinctBy { it.url }
     }
 
-    fun stream(hit: Hit): String? {
+    fun stream(hit: Hit, maxHeight: Int = 720): String? {
         if (Sources.disabled(hit.source)) throw SourceException("disabled", 0, hit.source)
         return when (hit.source) {
-            "YouTube", "SoundCloud", "Bandcamp", "PeerTube" -> Tube.stream(hit.url, hit.audio) ?: other(hit)
+            "YouTube", "SoundCloud", "Bandcamp", "PeerTube" -> Tube.stream(hit.url, hit.audio, maxHeight) ?: other(hit)
             "NASA", "Openverse", "Podcasts", "Audius" -> {
                 Sources.probe(hit.url)
                 hit.url

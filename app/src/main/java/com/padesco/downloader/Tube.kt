@@ -97,7 +97,7 @@ object Tube {
         }
     }
 
-    fun stream(url: String, audio: Boolean): String? {
+    fun stream(url: String, audio: Boolean, maxHeight: Int = 720): String? {
         var failure = ""
         repeat(2) {
             try {
@@ -107,9 +107,10 @@ object Tube {
                     info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
                         .maxByOrNull { it.averageBitrate }?.content
                 } else {
-                    info.videoStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.height <= 720 }
-                        .maxByOrNull { it.height }?.content
+                    val progressive = info.videoStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                    progressive.filter { it.height <= maxHeight }.maxByOrNull { it.height }?.content
                         ?: info.hlsUrl?.takeIf { it.isNotEmpty() }
+                        ?: progressive.minByOrNull { it.height }?.content
                 }
                 if (found != null) return found
                 failure = "aucun flux lisible"
