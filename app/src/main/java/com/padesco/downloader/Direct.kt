@@ -197,7 +197,13 @@ object Direct {
         val connection = open(source, "GET", offset, -1, headers)
         try {
             val code = connection.responseCode
-            if (code == 416 && offset > 0) return part
+            if (code == 416 && offset > 0) {
+                val expected = connection.getHeaderField("Content-Range")?.substringAfter('/', "")?.toLongOrNull()
+                if (expected != null && expected == offset) return part
+                connection.disconnect()
+                if (part.exists() && !part.delete()) throw IOException("fichier partiel impossible à supprimer")
+                return download(source, folder, name, shouldStop, headers, onProgress)
+            }
             if (code !in 200..299) throw IOException("HTTP $code")
             val resumed = offset > 0 && code == 206
             val length = connection.contentLengthLong
