@@ -146,7 +146,7 @@ class DownloadService : Service() {
 
     private fun finish(outcome: String, message: String) {
         runBlocking { ticker?.cancelAndJoin() }
-        JobStore.end(this)
+        JobStore.end(this, outcome == "error")
         val percent = if (outcome == "done") 100f else DownloadState.flow.value.percent
         DownloadState.flow.value = DownloadStatus(outcome, percent, message)
         val next = if (outcome == "stopped") null else DownloadState.queue.value.firstOrNull()

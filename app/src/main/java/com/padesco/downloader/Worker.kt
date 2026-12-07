@@ -45,12 +45,18 @@ object Worker {
     private fun playlist(context: Context, urls: List<String>, choice: Choice, shouldStop: () -> Boolean, update: (Float, String) -> Unit): String {
         var done = 0
         val failed = mutableListOf<Int>()
+        val already = JobStore.doneUrls(context)
         urls.forEachIndexed { index, link ->
             if (shouldStop()) throw CancellationException("arrêté")
+            if (link in already) {
+                done += 1
+                return@forEachIndexed
+            }
             val folder = tempFolder(context, tag(link, choice))
             try {
                 val file = fetch(link, choice, folder, " ${index + 1}/${urls.size}", shouldStop, update)
                 Saver.save(context, file, subfolder(choice.kind), file.name)
+                JobStore.markDone(context, link)
                 folder.deleteRecursively()
                 done += 1
             } catch (e: CancellationException) {

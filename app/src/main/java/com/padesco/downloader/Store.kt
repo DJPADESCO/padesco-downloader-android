@@ -26,16 +26,32 @@ object DownloadState {
 object JobStore {
     private fun prefs(context: Context) = context.getSharedPreferences("padesco", Context.MODE_PRIVATE)
 
+    private const val DONE = "jobdone"
+
     fun begin(context: Context, request: JobRequest) {
-        prefs(context).edit()
+        val raw = toJson(request).toString()
+        val preferences = prefs(context)
+        val editor = preferences.edit()
             .putBoolean("running", true)
-            .putString("last", toJson(request).toString())
-            .apply()
+            .putString("last", raw)
+        if (preferences.getString("last", null) != raw) editor.remove(DONE)
+        editor.apply()
     }
 
-    fun end(context: Context) {
-        prefs(context).edit().putBoolean("running", false).apply()
+    fun end(context: Context, keepDone: Boolean = false) {
+        val editor = prefs(context).edit().putBoolean("running", false)
+        if (!keepDone) editor.remove(DONE)
+        editor.apply()
     }
+
+    fun markDone(context: Context, url: String) {
+        val preferences = prefs(context)
+        val current = preferences.getStringSet(DONE, null) ?: emptySet<String>()
+        preferences.edit().putStringSet(DONE, current + url).commit()
+    }
+
+    fun doneUrls(context: Context): Set<String> =
+        prefs(context).getStringSet(DONE, null)?.toSet() ?: emptySet()
 
     fun wasInterrupted(context: Context): Boolean = prefs(context).getBoolean("running", false)
 
