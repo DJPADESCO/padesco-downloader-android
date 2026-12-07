@@ -1,0 +1,1 @@
+YouTube playback: extraction engine updated (v0.27.1) to fix videos that no longer play.

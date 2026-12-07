@@ -1,0 +1,1 @@
+Lecture YouTube : mise à jour du moteur d'extraction (v0.27.1) pour corriger les vidéos qui ne se lisent plus.
