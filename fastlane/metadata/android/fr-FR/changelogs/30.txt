@@ -1,0 +1,1 @@
+Shorts : flux vertical rempli automatiquement (YouTube, Dailymotion, PeerTube), défilement continu, préchargement, relance si la source ne répond pas.

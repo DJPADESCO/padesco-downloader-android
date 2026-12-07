@@ -47,6 +47,8 @@ object Tube {
     @Volatile
     var lastError = ""
 
+    fun prepare() = init()
+
     @Synchronized
     private fun init() {
         if (ready) return

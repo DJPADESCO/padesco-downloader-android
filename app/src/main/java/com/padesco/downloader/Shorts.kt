@@ -65,54 +65,70 @@ object ShortsFeed {
     var loading by mutableStateOf(false)
     var error by mutableStateOf("")
 
-    private val queries = listOf(
-        "humour africain shorts", "football shorts", "danse afrobeats shorts", "astuce shorts",
-        "comédie shorts", "cuisine rapide shorts", "sport shorts", "voyage shorts", "animaux shorts", "musique shorts"
-    )
-    private var used = mutableSetOf<String>()
+    private val seen = HashSet<String>()
+    private val streams = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
 
     suspend fun load(context: Context, more: Boolean) {
         if (loading) return
-        if (Sources.off("youtube")) {
-            error = "Cette source est indisponible pour le moment."
-            return
-        }
         loading = true
         error = ""
         try {
-            if (used.size >= queries.size) used = mutableSetOf()
-            val picks = queries.filter { it !in used }.shuffled().take(2)
-            used.addAll(picks)
-            var failure = ""
-            val found = withContext(Dispatchers.IO) {
-                picks.flatMap { query ->
-                    try {
-                        Tube.search("YouTube", query, 61L)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        failure = Sources.sentence("YouTube", e)
-                        emptyList()
-                    } catch (e: LinkageError) {
-                        emptyList()
-                    }
-                }
+            if (!more) {
+                ShortsSources.reset()
+                seen.clear()
             }
-            val known = list.map { it.url }.toSet()
-            val fresh = found
-                .filter { it.url !in known && !Parental.blockedHit(context, it.url, it.title) }
-                .distinctBy { it.url }
-                .shuffled()
+            var fresh = emptyList<Hit>()
+            var failures = emptyMap<String, String>()
+            var active = 0
+            var tries = 0
+            while (fresh.isEmpty() && tries < 3) {
+                tries += 1
+                val batch = ShortsSources.fetch()
+                failures = batch.failures
+                active = batch.active
+                if (active == 0) break
+                fresh = batch.hits.filter { !Parental.blockedHit(context, it.url, it.title) && seen.add(it.url) }
+            }
             list = if (more) list + fresh else fresh
             if (list.isEmpty()) {
                 error = when {
+                    active == 0 -> "Les sources vidéo sont indisponibles pour le moment."
                     !Errors.online(context) -> "Pas de connexion. Vérifie ton réseau puis réessaie."
-                    failure.isNotEmpty() -> failure
-                    else -> "Aucun Short trouvé pour l'instant."
+                    failures.isNotEmpty() -> failures.values.first()
+                    else -> "Aucun Short vertical trouvé pour l'instant."
                 }
             }
         } finally {
             loading = false
+        }
+    }
+
+    private fun cached(url: String): String? {
+        val entry = streams[url] ?: return null
+        if (System.currentTimeMillis() - entry.first > 1200000L) {
+            streams.remove(url)
+            return null
+        }
+        return entry.second
+    }
+
+    suspend fun resolve(hit: Hit): String? {
+        cached(hit.url)?.let { return it }
+        val found = withContext(Dispatchers.IO) { Finder.stream(hit) }
+        if (found != null) {
+            if (streams.size > 12) streams.clear()
+            streams[hit.url] = System.currentTimeMillis() to found
+        }
+        return found
+    }
+
+    suspend fun prefetch(hit: Hit) {
+        try {
+            resolve(hit)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+        } catch (e: LinkageError) {
         }
     }
 }
@@ -146,7 +162,18 @@ fun ShortsScreen(model: AppModel) {
         } else {
             val pager = rememberPagerState { list.size }
             LaunchedEffect(pager.currentPage, list.size) {
-                if (pager.currentPage >= list.size - 2) ShortsFeed.load(context, true)
+                var tries = 0
+                while (pager.currentPage >= ShortsFeed.list.size - 3 && tries < 3) {
+                    val before = ShortsFeed.list.size
+                    ShortsFeed.load(context, true)
+                    if (ShortsFeed.list.size > before) break
+                    tries += 1
+                    delay(3000)
+                }
+            }
+            LaunchedEffect(pager.currentPage, list.size) {
+                list.getOrNull(pager.currentPage + 1)?.let { ShortsFeed.prefetch(it) }
+                list.getOrNull(pager.currentPage + 2)?.let { ShortsFeed.prefetch(it) }
             }
             VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                 val hit = list[page]
@@ -161,6 +188,12 @@ fun ShortsScreen(model: AppModel) {
                     },
                     onEnded = { if (page + 1 < list.size) scope.launch { pager.animateScrollToPage(page + 1) } }
                 )
+            }
+            if (pager.currentPage >= list.size - 1 && !ShortsFeed.loading) {
+                TextButton(
+                    onClick = { scope.launch { ShortsFeed.load(context, true) } },
+                    modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)
+                ) { Text("Charger plus", color = Sky) }
             }
         }
         Row(
@@ -185,19 +218,24 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
     LaunchedEffect(active, hit.url, attempt) {
         if (active && address == null && problem.isEmpty()) {
             var reason = ""
-            val found = withContext(Dispatchers.IO) {
-                try {
-                    Finder.stream(hit)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    reason = Sources.sentence(hit.source, e)
-                    null
-                } catch (e: LinkageError) {
-                    null
-                }
+            val found = try {
+                ShortsFeed.resolve(hit)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reason = Sources.sentence(hit.source, e)
+                null
+            } catch (e: LinkageError) {
+                null
             }
             if (found != null) address = found else problem = reason.ifEmpty { "Lecture impossible pour cette vidéo." }
+        }
+    }
+
+    LaunchedEffect(active, problem) {
+        if (active && problem.isNotEmpty()) {
+            delay(2500)
+            onEnded()
         }
     }
 

@@ -1,0 +1,1 @@
+Shorts: vertical feed now fills automatically (YouTube, Dailymotion, PeerTube), continuous scrolling, preloading, automatic retry when a source does not answer.
