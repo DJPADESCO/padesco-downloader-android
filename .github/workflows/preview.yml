@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           gradle --no-daemon :app:assembleGithubDebug
           mkdir -p dist
-          cp "$(find app/build/outputs/apk/github/debug -maxdepth 1 -name '*universal*.apk' -print -quit)" dist/PDL-preview.apk
+          cp "$(find app/build/outputs/apk/github/debug -maxdepth 1 -name '*arm64-v8a*.apk' -print -quit)" dist/PDL-preview.apk
           test -s dist/PDL-preview.apk
       - uses: actions/upload-artifact@v4
         with:
