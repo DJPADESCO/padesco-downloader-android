@@ -41,6 +41,7 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             DownloadState.queue.value = emptyList()
+            JobStore.saveQueue(this, emptyList())
             stopped = true
             Worker.cancelCurrent()
             return START_NOT_STICKY
@@ -146,12 +147,13 @@ class DownloadService : Service() {
 
     private fun finish(outcome: String, message: String) {
         runBlocking { ticker?.cancelAndJoin() }
-        JobStore.end(this)
+        JobStore.end(this, outcome == "error")
         val percent = if (outcome == "done") 100f else DownloadState.flow.value.percent
         DownloadState.flow.value = DownloadStatus(outcome, percent, message)
         val next = if (outcome == "stopped") null else DownloadState.queue.value.firstOrNull()
         if (next != null) {
             DownloadState.queue.value = DownloadState.queue.value.drop(1)
+            JobStore.saveQueue(this, DownloadState.queue.value)
             notifyResult(outcome == "done", message)
             begin(next)
             return
