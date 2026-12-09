@@ -654,6 +654,7 @@ fun App() {
             "sample" -> model.sampleFrom
             "web" -> model.webFrom
             "privacy" -> "settings"
+            "library", "settings" -> "me"
             else -> "home"
         }
     }
@@ -679,6 +680,7 @@ fun App() {
                             "download" -> if (status.state == "idle") IdleDownloads(model) else ProgressScreen(model, status, actions)
                             "player" -> PlayerScreen(model) { model.screen = "result" }
                             "library" -> LibraryScreen(model)
+                            "me" -> MeScreen(model, actions)
                             "settings" -> SettingsScreen(model, status.state == "running", actions)
                             "privacy" -> PrivacyScreen(model)
                             "watch" -> WatchScreen { model.screen = model.watchFrom }

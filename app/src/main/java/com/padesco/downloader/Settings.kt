@@ -174,7 +174,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        TopBar("Réglages") { model.screen = "home" }
+        TopBar("Réglages") { model.screen = "me" }
         Section("Téléchargement") {
             Line(Ic.parts, "Plusieurs parties", "Plus rapide selon le site") {
                 Switch(checked = model.parts, onCheckedChange = actions.parts, enabled = !running)
