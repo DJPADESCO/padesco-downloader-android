@@ -225,11 +225,9 @@ fun AppDrawer(model: AppModel, actions: Actions, content: @Composable () -> Unit
                         modifier = Modifier.padding(horizontal = 28.dp)
                     )
                     Spacer(Modifier.height(8.dp))
-                    DrawerLine(Ic.folder, "Mes fichiers", model.screen == "library") { go { actions.files() } }
                     DrawerLine(Ic.kids, "PDL Kids", false) {
                         go { if (Parental.on(context)) enterKids() else kidsAsk = true }
                     }
-                    DrawerLine(Ic.settings, "Réglages", model.screen == "settings") { go { actions.settings() } }
                 }
             }
         },
