@@ -59,7 +59,7 @@ object Tour {
             Step("home.menu", "Menu", "Touche ☰ pour ouvrir le menu : Mes fichiers, PDL Kids et Réglages."),
             Step("home.url", "Coller un lien", "Colle un lien ou écris un titre ici, puis touche « Voir les formats » pour choisir quoi télécharger."),
             Step("home.explorer", "Explorer", "Explorer te permet de chercher et parcourir des sites Internet, avec tes sites favoris."),
-            Step("nav.bar", "Navigation", "En bas : Accueil, Téléchargements, Shorts et Jeux. L'onglet actif est mis en avant.")
+            Step("nav.bar", "Navigation", "En bas : Accueil, Téléchargements et Jeux. L'onglet actif est mis en avant.")
         )
     )
 
@@ -83,14 +83,13 @@ object Tour {
     val news = Def(
         "news", "Nouveautés de la version", "home",
         listOf(
-            Step(null, "Nouvelle navigation", "Une barre flottante avec Accueil, Téléchargements, Shorts et Jeux. Mes fichiers et Réglages sont dans le menu ☰."),
+            Step(null, "Nouvelle navigation", "Une barre flottante avec Accueil, Téléchargements et Jeux. Mes fichiers et Réglages sont dans le menu ☰."),
             Step(null, "Explorer", "Cherche et parcours des sites Internet, avec moteurs de recherche et favoris."),
-            Step(null, "Shorts", "Des vidéos courtes verticales à faire défiler. La section Jeux arrive bientôt."),
             Step(null, "PDL Kids", "Un espace enfant séparé, avec contrôle parental, disponible dans le menu ☰.")
         )
     )
 
-    val all = listOf(home, explore, shorts, news)
+    val all = listOf(home, explore, news)
 
     private fun prefs(context: Context) = context.getSharedPreferences("padesco", Context.MODE_PRIVATE)
 

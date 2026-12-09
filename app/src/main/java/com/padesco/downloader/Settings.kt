@@ -391,19 +391,12 @@ fun PrivacyScreen(model: AppModel) {
 @Composable
 private fun ExtraSettings(model: AppModel) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("padesco", 0) }
     var engine by remember { mutableStateOf(Explorer.engine(context).id) }
-    var muted by remember { mutableStateOf(prefs.getBoolean("shortsmute", false)) }
-    var autoNext by remember { mutableStateOf(prefs.getBoolean("shortsnext", true)) }
-    var saving by remember { mutableStateOf(prefs.getBoolean("shortsdata", true)) }
     var note by remember { mutableStateOf("") }
 
     Section("Fonctionnalités") {
         Line(Ic.compass, "Explorer", "Carte sur l'accueil et entrée dans le menu") {
             Switch(checked = Features.explorer, onCheckedChange = { Features.set(context, "explorer", it) })
-        }
-        Line(Ic.shorts, "Shorts", "Onglet de vidéos courtes dans la barre du bas") {
-            Switch(checked = Features.shorts, onCheckedChange = { Features.set(context, "shorts", it) })
         }
         Line(Ic.gamepad, "Jeux", "Onglet de jeux dans la barre du bas") {
             Switch(checked = Features.games, onCheckedChange = { Features.set(context, "games", it) })
@@ -436,30 +429,6 @@ private fun ExtraSettings(model: AppModel) {
         Line(Ic.refresh, "Rétablir les favoris", "Remet la liste de départ", onClick = {
             Explorer.resetFavorites(context)
             note = "Favoris rétablis."
-        })
-    }
-    Section("Shorts") {
-        Line(Ic.volumeOff, "Démarrer sans le son") {
-            Switch(checked = muted, onCheckedChange = {
-                muted = it
-                prefs.edit().putBoolean("shortsmute", it).apply()
-            })
-        }
-        Line(Ic.next, "Passer au suivant à la fin", "Sinon la vidéo se répète") {
-            Switch(checked = autoNext, onCheckedChange = {
-                autoNext = it
-                prefs.edit().putBoolean("shortsnext", it).apply()
-            })
-        }
-        Line(Ic.down, "Économie de données", "Qualité réduite et pas de préchargement sur données mobiles") {
-            Switch(checked = saving, onCheckedChange = {
-                saving = it
-                prefs.edit().putBoolean("shortsdata", it).apply()
-            })
-        }
-        Line(Ic.trash, "Effacer l'historique des Shorts", "Vidéos vues et goûts gardés sur ce téléphone", onClick = {
-            ShortsMemory.clear(context)
-            note = "Historique des Shorts effacé."
         })
     }
     Section("Tutoriels") {
