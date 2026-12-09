@@ -10,7 +10,7 @@ import org.json.JSONObject
 
 // PDL Kids : espace enfant séparé de l'espace normal.
 // Principe de sécurité : un contenu n'est montré comme « validé » que si un parent l'a autorisé (liste blanche).
-// Le mode élargi (désactivé par défaut) ajoute des suggestions automatiques, filtrées par mots et
+// Le mode élargi (activé par défaut, coupé par le mode strict) ajoute des suggestions automatiques, filtrées par mots et
 // toujours signalées « non validées » : un filtre automatique ne garantit jamais qu'un contenu est adapté.
 
 // age : plus jeune tranche concernée (0 = 3-6 ans, 1 = 7-10 ans, 2 = 11-14 ans). Un contenu validé dès 7-10 ans n'est pas montré à un enfant de 3-6 ans.
@@ -40,7 +40,7 @@ object Kids {
 
     val ages = listOf("3-6 ans", "7-10 ans", "11-14 ans")
 
-    // Sources proposables en mode élargi (par défaut aucune n'est cochée).
+    // Sources cochées par défaut en mode élargi ; un parent peut les décocher dans les réglages.
     val defaultSources = setOf(
         "YouTube", "Dailymotion", "PeerTube", "Internet Archive", "Openverse", "Wikimedia", "Podcasts", "NASA", "Gutenberg"
     )

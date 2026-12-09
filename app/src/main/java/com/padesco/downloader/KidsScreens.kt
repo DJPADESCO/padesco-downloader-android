@@ -329,6 +329,7 @@ private fun KidsHome(
         }
         if (picks.isEmpty() && starter.isNotEmpty() && starterCategory != null) {
             Text("Pour toi", color = KYellow, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Suggestions automatiques, non validées par un parent.", color = Sky, fontSize = 12.sp)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(starter.take(12)) { hit -> KidsCard(hit) { onOpen(hit, starterCategory.id) } }
             }
