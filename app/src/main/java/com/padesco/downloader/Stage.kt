@@ -240,9 +240,9 @@ fun Finale() {
 fun UpButton(onClick: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(18.dp), contentAlignment = Alignment.BottomEnd) {
         Box(
-            Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).background(Blue).clickable { onClick() },
+            Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).background(Orange).clickable { onClick() },
             contentAlignment = Alignment.Center
-        ) { Icon(Ic.up, contentDescription = "Remonter", tint = Color.White, modifier = Modifier.size(26.dp)) }
+        ) { Icon(Ic.up, contentDescription = "Remonter", tint = Navy, modifier = Modifier.size(26.dp)) }
     }
 }
 

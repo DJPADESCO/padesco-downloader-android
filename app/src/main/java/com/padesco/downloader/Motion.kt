@@ -213,9 +213,9 @@ fun Ring(percent: Float, busy: Boolean) {
             val box = Size(size.width, size.height)
             drawArc(Selected, 0f, 360f, false, Offset.Zero, box, style = stroke)
             if (busy) {
-                drawArc(Blue, angle, 90f, false, Offset.Zero, box, style = stroke)
+                drawArc(Orange, angle, 90f, false, Offset.Zero, box, style = stroke)
             } else {
-                drawArc(Blue, -90f, value * 3.6f, false, Offset.Zero, box, style = stroke)
+                drawArc(Orange, -90f, value * 3.6f, false, Offset.Zero, box, style = stroke)
             }
         }
         Text(if (busy) "..." else "${value.toInt()} %", color = Navy, fontSize = 32.sp, fontWeight = FontWeight.Bold)
@@ -230,7 +230,7 @@ fun Success() {
         Modifier.size(110.dp).graphicsLayer {
             scaleX = scale.value
             scaleY = scale.value
-        }.clip(RoundedCornerShape(55.dp)).background(Blue),
+        }.clip(RoundedCornerShape(55.dp)).background(Orange),
         contentAlignment = Alignment.Center
-    ) { Icon(Ic.check, contentDescription = null, tint = Color.White, modifier = Modifier.size(64.dp)) }
+    ) { Icon(Ic.check, contentDescription = null, tint = Navy, modifier = Modifier.size(64.dp)) }
 }

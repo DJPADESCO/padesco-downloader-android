@@ -268,7 +268,7 @@ object Discover {
 
 @Composable
 fun Shelf(title: String, hits: List<Hit>, model: AppModel, from: String = "home") {
-    Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text(title, color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(hits) { hit ->
             Column(
@@ -280,10 +280,10 @@ fun Shelf(title: String, hits: List<Hit>, model: AppModel, from: String = "home"
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Thumbnail(hit.image, Modifier.fillMaxWidth().height(92.dp))
-                Text(hit.title, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(hit.title, color = InkMain, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val line = hitStats(hit)
-                if (line.isNotEmpty()) Text(line, color = Sky, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (hit.source == "Openverse" || hit.source == "Podcasts" || hit.source == "Audius") Text(hit.note, color = Sky, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (hit.source == "Openverse" || hit.source == "Podcasts" || hit.source == "Audius") Text(hit.note, color = InkSoft, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -294,12 +294,12 @@ fun StatusNotice(model: AppModel) {
     val blocked = Status.info.blocked.contains(BuildConfig.VERSION_NAME)
     if (!Safe.on && !blocked) return
     Column(
-        Modifier.fillMaxWidth().background(NavyLight, RoundedCornerShape(16.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().background(InkTile, RoundedCornerShape(16.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             if (blocked) "Cette version a un problème connu. Mets à jour dès que possible." else "PDL a eu des problèmes au démarrage. Mode sécurisé : les rangées de l'accueil sont désactivées.",
-            color = Color.White,
+            color = InkMain,
             fontSize = 14.sp
         )
         OutlinedButton(onClick = { model.recheck?.invoke() }) { Text("Chercher une mise à jour") }
@@ -325,9 +325,9 @@ fun IdleDownloads(model: AppModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
     ) {
-        Icon(Ic.download, contentDescription = null, tint = Sky, modifier = Modifier.size(48.dp))
-        Text("Aucun téléchargement en cours", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Choisis une vidéo ou une musique sur l'accueil.", color = Sky)
+        Icon(Ic.download, contentDescription = null, tint = InkSoft, modifier = Modifier.size(48.dp))
+        Text("Aucun téléchargement en cours", color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Choisis une vidéo ou une musique sur l'accueil.", color = InkSoft)
     }
     MenuButton(model, Modifier.align(Alignment.TopStart).padding(12.dp))
     }

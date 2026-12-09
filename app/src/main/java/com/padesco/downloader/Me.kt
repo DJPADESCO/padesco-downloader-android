@@ -42,12 +42,12 @@ val MePerson: ImageVector = ImageVector.Builder(
 @Composable
 private fun MeLine(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(NavyLight).clickable { onClick() }.padding(horizontal = 16.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).clickable { onClick() }.padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = Sky, modifier = Modifier.size(24.dp))
-        Text(label, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Icon(icon, contentDescription = null, tint = InkMain, modifier = Modifier.size(24.dp))
+        Text(label, color = InkMain, fontSize = 16.sp, modifier = Modifier.weight(1f))
     }
 }
 
@@ -57,16 +57,16 @@ fun MeScreen(model: AppModel, actions: Actions) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Moi", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Moi", color = InkMain, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         MeLine(Ic.folder, "Mes fichiers") { actions.files() }
         MeLine(Ic.settings, "Réglages") { actions.settings() }
         Spacer(Modifier.height(4.dp))
         if (model.faves.isNotEmpty()) {
             Shelf("Mes favoris", model.faves, model, "me")
         } else {
-            Text("Tes favoris apparaîtront ici.", color = Sky, fontSize = 14.sp)
+            Text("Tes favoris apparaîtront ici.", color = InkSoft, fontSize = 14.sp)
         }
         Spacer(Modifier.height(8.dp))
-        Text("Version " + BuildConfig.VERSION_NAME, color = Sky, fontSize = 12.sp)
+        Text("Version " + BuildConfig.VERSION_NAME, color = InkSoft, fontSize = 12.sp)
     }
 }
