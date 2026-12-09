@@ -64,13 +64,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val KBg = Color(0xFF241A5E)
-private val KCard = Color(0xFF3A2A8C)
-private val KYellow = Color(0xFFFFD54F)
+private val KBg = Color(0xFFE8F6FF)
+private val KCard = Color.White
+private val KInk = Color(0xFF0A1330)
+private val KSoft = Color(0xFF5A6788)
+private val KidsScheme = lightColorScheme(
+    primary = Orange,
+    onPrimary = Navy,
+    secondary = Navy,
+    onSecondary = Color.White,
+    background = KBg,
+    onBackground = KInk,
+    surface = Color.White,
+    onSurface = KInk,
+    surfaceVariant = Color(0xFFE6ECF8),
+    onSurfaceVariant = KSoft,
+    outline = Color(0xFFB8C3DD)
+)
 
 // Espace Kids : remplace entièrement l'interface normale tant que le mode Kids est actif.
 @Composable
@@ -134,13 +156,15 @@ fun KidsApp(model: AppModel) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(KBg)) {
+    val outer = MaterialTheme.colorScheme
+    MaterialTheme(colorScheme = KidsScheme) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFBFE6FF), Color(0xFFE8F6FF), Color(0xFFFFF7E6))))) {
         Box(Modifier.weight(1f)) {
             val reading = book
             val picture = image
             val feed = shorts
             when {
-                Kids.watching -> KidsWatch { Kids.watching = false }
+                Kids.watching -> MaterialTheme(colorScheme = outer) { KidsWatch { Kids.watching = false } }
                 playing != null -> GamePlayer(playing!!.title, KidsGames.address(playing!!.id), KBg) { playing = null }
                 page == "games" -> KidsGamesScreen({ page = "home" }) { playing = it }
                 reading != null -> KidsReader(reading) { book = null }
@@ -161,7 +185,8 @@ fun KidsApp(model: AppModel) {
                 )
             }
         }
-        if (!Kids.watching && Playback.active) MiniPlayer { Kids.watching = true }
+        if (!Kids.watching && Playback.active) MaterialTheme(colorScheme = outer) { MiniPlayer { Kids.watching = true } }
+    }
     }
     if (leaving) KidsPin({
         leaving = false
@@ -263,19 +288,39 @@ private fun KidsPin(onOk: () -> Unit, onWiped: () -> Unit, onCancel: () -> Unit)
 @Composable
 private fun KidsBar(title: String, onBack: () -> Unit) {
     Row(Modifier.statusBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Round(Ic.back, "Retour", KCard) { onBack() }
-        Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Round(Ic.back, "Retour", KCard, KInk) { onBack() }
+        Text(title, color = KInk, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+private fun kidsIcon(id: String): ImageVector = when (id) {
+    "videos" -> Ic.play
+    "films" -> Ic.movie
+    "shorts" -> Ic.shorts
+    "music" -> Ic.note
+    "stories" -> Ic.headphones
+    "images" -> Ic.image
+    "learn" -> Ic.school
+    "books" -> Ic.book
+    else -> Ic.video
+}
+
+private fun kidsShort(cat: KidsCategory): String = when (cat.id) {
+    "films" -> "Films"
+    "music" -> "Musique"
+    "stories" -> "Histoires"
+    "learn" -> "Apprendre"
+    else -> cat.label
 }
 
 // Vignette de contenu. « Validé » = autorisé par un parent ; sinon suggestion automatique non validée.
 @Composable
 private fun KidsCard(hit: Hit, onClick: () -> Unit) {
     val validated = Kids.approved(hit.url)
-    Column(Modifier.width(160.dp).clip(RoundedCornerShape(16.dp)).background(KCard).clickable { onClick() }.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.width(160.dp).shadow(2.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(KCard).clickable { onClick() }.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Thumbnail(hit.image, Modifier.fillMaxWidth().height(96.dp))
-        Text(hit.title, color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(if (validated) "✔ Validé" else "Suggestion", color = if (validated) KYellow else Sky, fontSize = 12.sp)
+        Text(hit.title, color = KInk, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(if (validated) "✔ Validé" else "Suggestion", color = if (validated) KInk else KSoft, fontSize = 12.sp)
     }
 }
 
@@ -283,15 +328,15 @@ private fun KidsCard(hit: Hit, onClick: () -> Unit) {
 private fun KidsRow(hit: Hit, onClick: () -> Unit, end: @Composable () -> Unit = {}) {
     val validated = Kids.approved(hit.url)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KCard).clickable { onClick() }.padding(8.dp),
+        Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(KCard).clickable { onClick() }.padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Thumbnail(hit.image, Modifier.width(120.dp).height(76.dp))
         Column(Modifier.weight(1f)) {
-            Text(hit.title, color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(if (validated) "✔ Validé par un parent" else "Suggestion non validée", color = if (validated) KYellow else Sky, fontSize = 12.sp)
-            Text(hit.note, color = Sky, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(hit.title, color = KInk, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (validated) "✔ Validé par un parent" else "Suggestion non validée", color = if (validated) KInk else KSoft, fontSize = 12.sp)
+            Text(hit.note, color = KSoft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         end()
     }
@@ -309,31 +354,45 @@ private fun KidsHome(
     onParent: () -> Unit
 ) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(
-            Modifier.clip(RoundedCornerShape(22.dp)).background(KCard).clickable { onExit() }.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(Ic.back, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Text("Quitter PDL Kids", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("PDL Kids 🌈", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.shadow(3.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(Color.White).clickable { onExit() }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Ic.back, contentDescription = null, tint = KInk, modifier = Modifier.size(18.dp))
+                Text("Quitter", color = KInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.weight(1f))
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).background(KCard).clickable { onParent() },
+                Modifier.size(48.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(Color.White).clickable { onParent() },
                 contentAlignment = Alignment.Center
-            ) { Text("🔒", fontSize = 22.sp) }
+            ) { Icon(Ic.lock, contentDescription = "Espace parent", tint = KInk, modifier = Modifier.size(22.dp)) }
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQuery,
-            singleLine = true,
-            placeholder = { Text("Chercher une chanson, une histoire…") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-            modifier = Modifier.fillMaxWidth()
-        )
+        Text("PDL Kids", color = KInk, fontSize = 32.sp, fontWeight = FontWeight.Black)
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).shadow(3.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(Color.White).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(Ic.search, contentDescription = null, tint = KSoft, modifier = Modifier.size(22.dp))
+            BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                textStyle = TextStyle(color = KInk, fontSize = 16.sp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                modifier = Modifier.weight(1f),
+                decorationBox = { field ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) Text("Chercher…", color = KSoft, fontSize = 16.sp)
+                        field()
+                    }
+                }
+            )
+        }
         val picks = Kids.recommend()
         var starter by remember { mutableStateOf<List<Hit>>(emptyList()) }
         val starterCategory = Kids.categories.firstOrNull { it.kind == "video" && it.id !in Kids.hiddenCategories }
@@ -349,62 +408,55 @@ private fun KidsHome(
             }
         }
         if (picks.isEmpty() && starter.isNotEmpty() && starterCategory != null) {
-            Text("Pour toi", color = KYellow, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Suggestions automatiques, non validées par un parent.", color = Sky, fontSize = 12.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Pour toi", color = KInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Suggestions automatiques, non validées par un parent.", color = KSoft, fontSize = 12.sp)
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(starter.take(12)) { hit -> KidsCard(hit) { onOpen(hit, starterCategory.id) } }
             }
         } else if (picks.isNotEmpty()) {
-            Text("Pour toi", color = KYellow, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Pour toi", color = KInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(picks) { item -> KidsCard(item.hit) { onOpen(item.hit, item.category) } }
             }
-        } else {
-            Text(
-                if (Kids.strict) "Rien à regarder pour l'instant. Un parent peut ajouter des contenus avec le cadenas 🔒." else "Choisis une catégorie ci-dessous.",
-                color = Sky,
-                fontSize = 15.sp
-            )
-        }
-        if (!Parental.on(context)) {
-            Text("Parents : touchez le cadenas 🔒 pour créer votre code et régler PDL Kids.", color = Sky, fontSize = 13.sp)
+        } else if (Kids.strict) {
+            Text("Rien à regarder pour l'instant. Un parent peut ajouter des contenus avec le cadenas.", color = KSoft, fontSize = 15.sp)
         }
         if (Parental.wipeSeconds(context) >= 0L) {
-            Text("Suppression des données demandée. Un parent peut l'annuler avec le cadenas 🔒.", color = KYellow, fontSize = 13.sp)
+            Text("Suppression des données demandée. Un parent peut l'annuler avec le cadenas.", color = KInk, fontSize = 13.sp)
         }
-
-        Text("Choisis ce que tu veux", color = KYellow, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         val games = KidsGames.visible()
         if (games.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF7B61FF)).clickable { onGames() }.padding(16.dp),
+                Modifier.fillMaxWidth().height(84.dp).shadow(3.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFFFAC2E), Color(0xFFFF7A45)))).clickable { onGames() }.padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("🎮", fontSize = 34.sp)
-                Column {
-                    Text("Jeux", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(games.size.toString() + " jeux pour toi", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                }
+                Icon(Ic.gamepad, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+                Text("Jeux", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
             }
         }
-        Kids.categories.filter { it.id !in Kids.hiddenCategories }.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { cat ->
+        Kids.categories.filter { it.id !in Kids.hiddenCategories }.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { cat ->
                     Column(
-                        Modifier.weight(1f).height(112.dp).clip(RoundedCornerShape(20.dp)).background(cat.color).clickable { onCategory(cat) }.padding(12.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onCategory(cat) }.padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(cat.emoji, fontSize = 34.sp)
-                        Text(cat.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
-                        val approved = Kids.inCategory(cat.id).size
-                        if (approved > 0) Text(approved.toString() + " validés", color = Color(0xCCFFFFFF), fontSize = 11.sp)
+                        Box(
+                            Modifier.size(68.dp).shadow(3.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(cat.color),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(kidsIcon(cat.id), contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp)) }
+                        Text(kidsShort(cat), color = KInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -435,28 +487,28 @@ private fun KidsCategoryScreen(category: KidsCategory, onBack: () -> Unit, onOpe
     }
     val all = approved + suggestions
     Column(Modifier.fillMaxSize()) {
-        KidsBar(category.emoji + " " + category.label, onBack)
+        KidsBar(category.label, onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (category.id == "shorts" && all.isNotEmpty()) {
                 Button(onClick = { onOpen(all[0], all) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("▶ Lancer les shorts", fontSize = 17.sp) }
             }
             if (approved.isNotEmpty()) {
-                Text("Validés par un parent", color = KYellow, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Validés par un parent", color = KInk, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 KidsList(category, approved, all, onOpen)
             }
             if (!Kids.strict && Kids.sources.any { it in category.sources }) {
-                Text("Suggestions automatiques", color = Sky, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("Filtrées automatiquement mais non validées par un parent.", color = Sky, fontSize = 12.sp)
-                if (loading) CircularProgressIndicator(color = KYellow)
+                Text("Suggestions automatiques", color = KSoft, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Filtrées automatiquement mais non validées par un parent.", color = KSoft, fontSize = 12.sp)
+                if (loading) CircularProgressIndicator(color = KInk)
                 KidsList(category, suggestions, all, onOpen)
                 if (!loading && suggestions.isEmpty()) {
-                    Text("Aucune suggestion pour l'instant.", color = Sky)
-                    TextButton(onClick = { retry += 1 }) { Text("Réessayer", color = KYellow) }
+                    Text("Aucune suggestion pour l'instant.", color = KSoft)
+                    TextButton(onClick = { retry += 1 }) { Text("Réessayer", color = KInk) }
                 }
-                if (note.isNotEmpty()) Text(note, color = Sky, fontSize = 12.sp)
+                if (note.isNotEmpty()) Text(note, color = KSoft, fontSize = 12.sp)
             }
             if (approved.isEmpty() && (Kids.strict || suggestions.isEmpty()) && !loading) {
-                Text("Rien ici pour l'instant. Un parent peut ajouter des contenus avec le cadenas 🔒 sur l'accueil.", color = Sky, fontSize = 15.sp)
+                Text("Rien ici pour l'instant. Un parent peut ajouter des contenus avec le cadenas sur l'accueil.", color = KSoft, fontSize = 15.sp)
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -517,18 +569,18 @@ private fun KidsSearch(query: String, onBack: () -> Unit, onOpen: (Hit, String, 
             } else {
                 approved.forEach { item -> KidsRow(item.hit, { onOpen(item.hit, item.category, approved.map { it.hit }) }) }
                 if (!Kids.strict && Kids.sources.isNotEmpty()) {
-                    if (auto.isNotEmpty() || loading) Text("Suggestions non validées par un parent", color = Sky, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    if (loading) CircularProgressIndicator(color = KYellow)
+                    if (auto.isNotEmpty() || loading) Text("Suggestions non validées par un parent", color = KSoft, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    if (loading) CircularProgressIndicator(color = KInk)
                     auto.forEach { (hit, id) -> KidsRow(hit, { onOpen(hit, id, auto.map { it.first }) }) }
                 }
                 if (approved.isEmpty() && auto.isEmpty() && !loading) {
                     Text(
-                        if (Kids.strict) "Aucun contenu validé ne correspond. Un parent peut en ajouter avec le cadenas 🔒." else "Aucun résultat. Essaie d'autres mots.",
-                        color = Sky,
+                        if (Kids.strict) "Aucun contenu validé ne correspond. Un parent peut en ajouter avec le cadenas." else "Aucun résultat. Essaie d'autres mots.",
+                        color = KSoft,
                         fontSize = 15.sp
                     )
                 }
-                if (note.isNotEmpty()) Text(note, color = Sky, fontSize = 12.sp)
+                if (note.isNotEmpty()) Text(note, color = KSoft, fontSize = 12.sp)
             }
         }
     }
@@ -543,17 +595,17 @@ private fun KidsWatch(onBack: () -> Unit) {
     } else {
         Column(Modifier.fillMaxSize().background(KBg).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             if (Playback.errorText.isNotEmpty() && !Playback.preparing) {
-                Text("😕", fontSize = 48.sp)
-                Text(Playback.errorText, color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center)
+                Icon(Ic.info, contentDescription = null, tint = KInk, modifier = Modifier.size(48.dp))
+                Text(Playback.errorText, color = KInk, fontSize = 17.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = { Playback.retry(context) }) { Text("Réessayer") }
             } else {
-                CircularProgressIndicator(color = KYellow)
+                CircularProgressIndicator(color = KInk)
                 Spacer(Modifier.height(12.dp))
-                Text("Préparation…", color = Color.White, fontSize = 17.sp)
+                Text("Préparation…", color = KInk, fontSize = 17.sp)
             }
             Spacer(Modifier.height(16.dp))
-            TextButton(onClick = onBack) { Text("Retour", color = KYellow) }
+            TextButton(onClick = onBack) { Text("Retour", color = KInk) }
         }
     }
 }
@@ -602,7 +654,7 @@ private fun KidsShorts(list: List<Hit>, start: Int, onBack: () -> Unit) {
                     if (problem.isNotEmpty()) {
                         Text(problem, color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.background(Color(0xAA000000)).padding(12.dp))
                     } else if (active) {
-                        CircularProgressIndicator(color = KYellow)
+                        CircularProgressIndicator(color = KInk)
                     }
                 }
                 Text(
@@ -629,7 +681,7 @@ private fun KidsImage(hit: Hit, onBack: () -> Unit) {
         if (image != null) {
             Image(bitmap = image, contentDescription = hit.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         } else {
-            CircularProgressIndicator(color = KYellow, modifier = Modifier.align(Alignment.Center))
+            CircularProgressIndicator(color = KInk, modifier = Modifier.align(Alignment.Center))
         }
         Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)) { Round(Ic.back, "Retour", Color(0x99000000)) { onBack() } }
         Text(
@@ -687,7 +739,7 @@ private fun KidsApprove(hit: Hit, firstCategory: String, onClose: () -> Unit) {
                 Text("Catégorie")
                 Column(Modifier.verticalScroll(rememberScrollState()).height(150.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Kids.categories.forEach { cat ->
-                        FilterChip(selected = chosen == cat.id, onClick = { chosen = cat.id }, label = { Text(cat.emoji + " " + cat.label) })
+                        FilterChip(selected = chosen == cat.id, onClick = { chosen = cat.id }, label = { Text(cat.label) })
                     }
                 }
                 Text("À partir de")
@@ -710,7 +762,7 @@ private fun KidsApprove(hit: Hit, firstCategory: String, onClose: () -> Unit) {
 
 @Composable
 private fun ParentTitle(text: String) {
-    Text(text, color = KYellow, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text(text, color = KInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
@@ -744,27 +796,27 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Round(Ic.back, "Retour", KCard) { onBack() }
-            Text("Espace parent", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Round(Ic.back, "Retour", KCard, KInk) { onBack() }
+            Text("Espace parent", color = KInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         var recovery by remember { mutableStateOf(Parental.hasRecovery(context)) }
         var adding by remember { mutableStateOf(false) }
         var wipeLeft by remember { mutableStateOf(Parental.wipeSeconds(context)) }
         if (wipeLeft >= 0L) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KCard).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Suppression des données demandée", color = KYellow, fontWeight = FontWeight.Bold)
-                Text("Quelqu'un a demandé la suppression des données de PDL Kids (code, questions, réglages). Annule si ce n'était pas toi.", color = Color.White, fontSize = 13.sp)
+                Text("Suppression des données demandée", color = KInk, fontWeight = FontWeight.Bold)
+                Text("Quelqu'un a demandé la suppression des données de PDL Kids (code, questions, réglages). Annule si ce n'était pas toi.", color = KInk, fontSize = 13.sp)
                 TextButton(onClick = {
                     Parental.cancelWipe(context)
                     wipeLeft = -1L
-                }) { Text("Annuler la demande", color = KYellow) }
+                }) { Text("Annuler la demande", color = KInk) }
             }
         }
         if (!recovery) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KCard).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Questions de secours", color = KYellow, fontWeight = FontWeight.Bold)
-                Text("Ajoute 2 questions : elles permettent de créer un nouveau code si tu l'oublies.", color = Color.White, fontSize = 13.sp)
-                TextButton(onClick = { adding = true }) { Text("Ajouter maintenant", color = KYellow) }
+                Text("Questions de secours", color = KInk, fontWeight = FontWeight.Bold)
+                Text("Ajoute 2 questions : elles permettent de créer un nouveau code si tu l'oublies.", color = KInk, fontSize = 13.sp)
+                TextButton(onClick = { adding = true }) { Text("Ajouter maintenant", color = KInk) }
             }
         }
         if (adding) {
@@ -783,20 +835,20 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
         ParentTitle("Mode des contenus")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Mode strict", color = Color.White)
+                Text("Mode strict", color = KInk)
                 Text(
                     if (Kids.strict) "Seuls les contenus que tu as validés sont montrés." else "Mode élargi : des suggestions automatiques sont ajoutées. Elles sont filtrées par mots mais NE SONT PAS validées : surveille l'usage.",
-                    color = Sky,
+                    color = KSoft,
                     fontSize = 12.sp
                 )
             }
             Switch(checked = Kids.strict, onCheckedChange = { Kids.setStrict(context, it) })
         }
         if (!Kids.strict) {
-            Text("Sources utilisées pour les suggestions", color = Color.White)
+            Text("Sources utilisées pour les suggestions", color = KInk)
             Kids.allSources.forEach { name ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, color = Color.White, modifier = Modifier.weight(1f))
+                    Text(name, color = KInk, modifier = Modifier.weight(1f))
                     Switch(checked = name in Kids.sources, onCheckedChange = { Kids.toggleSource(context, name) })
                 }
             }
@@ -804,7 +856,7 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
         ParentTitle("Catégories visibles")
         Kids.categories.forEach { cat ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(cat.emoji + " " + cat.label, color = Color.White, modifier = Modifier.weight(1f))
+                Text(cat.label, color = KInk, modifier = Modifier.weight(1f))
                 Switch(checked = cat.id !in Kids.hiddenCategories, onCheckedChange = { Kids.toggleCategory(context, cat.id) })
             }
         }
@@ -813,8 +865,8 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
         KidsGames.all.forEach { game ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(game.emoji + " " + game.title, color = Color.White)
-                    Text("À partir de " + Kids.ages[game.age], color = Sky, fontSize = 12.sp)
+                    Text(game.title, color = KInk)
+                    Text("À partir de " + Kids.ages[game.age], color = KSoft, fontSize = 12.sp)
                 }
                 Switch(checked = game.id !in KidsGames.off, onCheckedChange = { KidsGames.toggle(context, game.id) })
             }
@@ -823,7 +875,7 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
         ParentTitle("Chercher et valider")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Kids.categories.forEach { cat ->
-                FilterChip(selected = explore.id == cat.id, onClick = { explore = cat; results = emptyList(); note = "" }, label = { Text(cat.emoji + " " + cat.label, maxLines = 1, softWrap = false) })
+                FilterChip(selected = explore.id == cat.id, onClick = { explore = cat; results = emptyList(); note = "" }, label = { Text(cat.label, maxLines = 1, softWrap = false) })
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -838,13 +890,13 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
             )
             Button(onClick = { search() }, enabled = !loading) { Text("Chercher") }
         }
-        if (loading) CircularProgressIndicator(color = KYellow)
-        if (note.isNotEmpty()) Text(note, color = Sky, fontSize = 12.sp)
+        if (loading) CircularProgressIndicator(color = KInk)
+        if (note.isNotEmpty()) Text(note, color = KSoft, fontSize = 12.sp)
         results.forEach { hit ->
             val done = Kids.approved(hit.url)
             KidsRow(hit, {}) {
                 TextButton(onClick = { if (done) Kids.remove(context, hit.url) else approving = hit to explore.id }) {
-                    Text(if (done) "Retirer" else "Autoriser", color = KYellow)
+                    Text(if (done) "Retirer" else "Autoriser", color = KInk)
                 }
             }
         }
@@ -861,25 +913,25 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
                 }
             }) { Text("Afficher mes fichiers") }
         } else if (files.isEmpty()) {
-            Text("Aucun fichier vidéo ou audio téléchargé.", color = Sky)
+            Text("Aucun fichier vidéo ou audio téléchargé.", color = KSoft)
         } else {
             files.forEach { hit ->
                 val done = Kids.approved(hit.url)
                 KidsRow(hit, {}) {
                     TextButton(onClick = { if (done) Kids.remove(context, hit.url) else approving = hit to (if (hit.audio) "music" else "videos") }) {
-                        Text(if (done) "Retirer" else "Autoriser", color = KYellow)
+                        Text(if (done) "Retirer" else "Autoriser", color = KInk)
                     }
                 }
             }
         }
         ParentTitle("Contenus validés (" + Kids.items.size + ")")
-        if (Kids.items.isEmpty()) Text("Aucun contenu validé pour l'instant.", color = Sky)
+        if (Kids.items.isEmpty()) Text("Aucun contenu validé pour l'instant.", color = KSoft)
         Kids.items.forEach { item ->
             val cat = Kids.category(item.category)
             KidsRow(item.hit, {}) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(cat.emoji + " " + Kids.ages[item.age], color = Color.White, fontSize = 11.sp)
-                    TextButton(onClick = { Kids.remove(context, item.hit.url) }) { Text("Retirer", color = KYellow) }
+                    Text(cat.label + " · " + Kids.ages[item.age], color = KInk, fontSize = 11.sp)
+                    TextButton(onClick = { Kids.remove(context, item.hit.url) }) { Text("Retirer", color = KInk) }
                 }
             }
         }
@@ -914,8 +966,8 @@ private fun KidsGamesScreen(onBack: () -> Unit, onPlay: (KidsGame) -> Unit) {
     val shown = KidsGames.visible().filter { query.isBlank() || it.title.contains(query.trim(), true) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Round(Ic.back, "Retour", KCard) { onBack() }
-            Text("Jeux 🎮", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Round(Ic.back, "Retour", KCard, KInk) { onBack() }
+            Text("Jeux", color = KInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         OutlinedTextField(
             value = query,
@@ -924,14 +976,14 @@ private fun KidsGamesScreen(onBack: () -> Unit, onPlay: (KidsGame) -> Unit) {
             placeholder = { Text("Chercher un jeu") },
             modifier = Modifier.fillMaxWidth()
         )
-        if (shown.isEmpty()) Text("Aucun jeu ne correspond.", color = Sky)
+        if (shown.isEmpty()) Text("Aucun jeu ne correspond.", color = KSoft)
         shown.forEach { game ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(game.color).clickable { onPlay(game) }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(game.emoji, fontSize = 40.sp)
+                Icon(Ic.gamepad, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
                 Column {
                     Text(game.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Text(game.note, color = Color(0xE6FFFFFF), fontSize = 13.sp)
