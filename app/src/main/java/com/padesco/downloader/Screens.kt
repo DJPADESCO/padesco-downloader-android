@@ -317,7 +317,7 @@ fun Thumbnail(url: String?, modifier: Modifier) {
         value = if (url == null) null else loadThumb(url)
     }
     Box(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(InkTile),
+        modifier = modifier.clip(RoundedCornerShape(16.dp)).background(InkTile),
         contentAlignment = Alignment.Center
     ) {
         val image = bitmap
@@ -415,7 +415,8 @@ fun UpdateCard(model: AppModel, running: Boolean, actions: Actions) {
 fun Panel(content: @Composable () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
@@ -434,8 +435,8 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scroll)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuButton(model)
@@ -446,7 +447,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             onValueChange = { model.url = it },
             placeholder = { Text("Lien ou titre", color = Grey) },
             singleLine = true,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(28.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { if (canAnalyze && model.url.isNotBlank()) actions.analyze() }),
             leadingIcon = { Icon(Ic.search, contentDescription = null, tint = InkSoft) },
@@ -465,8 +466,8 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             Button(
                 onClick = { actions.analyze() },
                 enabled = canAnalyze,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
                 Icon(Ic.download, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
                 Text(
@@ -531,17 +532,17 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
 
         if (model.recents.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Récents", color = InkMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Récents", color = InkMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
                 PdlLinkButton(onClick = actions.clearRecents) { Text("Effacer", color = InkMain) }
             }
             model.recents.forEach { item ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { actions.recent(item.url) }.padding(vertical = 4.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { actions.recent(item.url) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(InkTile),
+                        Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(InkTile),
                         contentAlignment = Alignment.Center
                     ) { Icon(Ic.download, contentDescription = null, tint = InkSoft, modifier = Modifier.size(22.dp)) }
                     Column(Modifier.weight(1f)) {
@@ -560,10 +561,12 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
 fun RecCard(rec: Rec, selected: Boolean, recommended: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFFFF1D6) else Color.White),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 0.dp else 2.dp),
         border = BorderStroke(2.dp, if (selected) Orange else Color.Transparent),
         modifier = Modifier.fillMaxWidth().clickable(enabled = enabled) { onClick() }
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (recommended) Text("RECOMMANDÉ", color = Navy, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(rec.title, color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(rec.note, color = Grey, fontSize = 13.sp)
@@ -698,7 +701,7 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Round(Ic.back, "Retour") { actions.back() }
 
@@ -726,7 +729,7 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
         Text("Analysé en %.1f s".format(model.seconds), color = InkSoft, fontSize = 12.sp)
 
         if (recs.isNotEmpty()) {
-            Text("Choisis ton format", color = InkMain, fontWeight = FontWeight.Bold)
+            Text("Choisis ton format", color = InkMain, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             recs.forEachIndexed { index, rec ->
                 Appear(index, side = true) {
                     RecCard(rec, rec.choice == model.choice, index == 0, enabled) { model.choice = rec.choice }
@@ -735,8 +738,13 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
         }
 
         if (current.type == "playlist") {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PdlLinkButton(onClick = { model.picked = current.entries.indices.toSet() }) { Text("Tout sélectionner") }
                         PdlLinkButton(onClick = { model.picked = emptySet() }) { Text("Tout désélectionner") }
@@ -763,8 +771,13 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
             }
         }
         if (showOptions) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OptionsBody(current, pro, model.choice, enabled) { model.choice = it }
                 }
             }
@@ -776,7 +789,7 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
         Button(
             onClick = actions.download,
             enabled = model.ready && !model.preparing && (current.type != "playlist" || model.picked.isNotEmpty()),
-            modifier = Modifier.fillMaxWidth().height(52.dp)
+            modifier = Modifier.fillMaxWidth().height(56.dp)
         ) {
             Text(
                 when {
@@ -824,7 +837,7 @@ fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Round(Ic.back, "Accueil") { actions.back() }
         if (request != null) {
@@ -833,7 +846,12 @@ fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
             }
             Text(request.media.title, color = InkMain, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     headline,
