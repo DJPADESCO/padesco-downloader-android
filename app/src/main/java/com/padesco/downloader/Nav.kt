@@ -69,13 +69,12 @@ import androidx.compose.ui.unit.sp
 
 private class NavItem(val id: String, val icon: ImageVector, val label: String)
 
-val FloatingBarSpace = 84.dp
+val FloatingBarSpace = 92.dp
 
 private fun group(screen: String): String? = when (screen) {
     "download" -> "download"
-    "shorts" -> "shorts"
     "games" -> "games"
-    "library", "settings", "privacy" -> null
+    "me", "library", "settings", "privacy" -> "me"
     else -> "home"
 }
 
@@ -89,7 +88,8 @@ fun FloatingBar(model: AppModel, downloading: Boolean, modifier: Modifier = Modi
     val items = listOfNotNull(
         NavItem("home", Ic.home, "Accueil"),
         NavItem("download", Ic.download, "Téléchargements"),
-        if (Features.games) NavItem("games", Ic.gamepad, "Jeux") else null
+        if (Features.games) NavItem("games", Ic.gamepad, "Jeux") else null,
+        NavItem("me", MePerson, "Moi")
     )
     val current = group(model.screen)
     val shape = RoundedCornerShape(30.dp)
@@ -97,7 +97,7 @@ fun FloatingBar(model: AppModel, downloading: Boolean, modifier: Modifier = Modi
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(68.dp)
                 .shadow(16.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
                 .background(Color(0xFF16307F))
@@ -108,16 +108,13 @@ fun FloatingBar(model: AppModel, downloading: Boolean, modifier: Modifier = Modi
         ) {
             items.forEach { item ->
                 val chosen = current == item.id
-                val grow by animateFloatAsState(if (chosen) 2.4f else 1f, spring(dampingRatio = 0.85f, stiffness = 380f), label = "grow")
                 val fill by animateColorAsState(if (chosen) Blue else Color.Transparent, label = "fill")
                 val tint by animateColorAsState(if (chosen) Color.White else Sky, label = "tint")
-                Row(
+                Column(
                     Modifier
-                        .weight(grow)
+                        .weight(1f)
                         .fillMaxHeight()
-                        .padding(horizontal = 3.dp, vertical = 8.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(fill)
                         .semantics {
                             role = Role.Tab
                             selected = chosen
@@ -126,31 +123,27 @@ fun FloatingBar(model: AppModel, downloading: Boolean, modifier: Modifier = Modi
                         .clickable {
                             if (model.screen != item.id) model.screen = item.id
                         },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Box {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(16.dp)).background(fill).padding(horizontal = 18.dp, vertical = 4.dp)
+                    ) {
                         Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
                         if (item.id == "download" && downloading) {
                             Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(Color(0xFF38C172), CircleShape))
                         }
                     }
-                    AnimatedVisibility(
-                        visible = chosen,
-                        enter = fadeIn() + expandHorizontally(),
-                        exit = fadeOut() + shrinkHorizontally()
-                    ) {
-                        Text(
-                            item.label,
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 6.dp, end = 4.dp)
-                        )
-                    }
+                    Text(
+                        item.label,
+                        color = tint,
+                        fontSize = 10.sp,
+                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
             }
         }
