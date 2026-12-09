@@ -427,7 +427,7 @@ fun Panel(content: @Composable () -> Unit) {
 fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, actions: Actions) {
     val running = status.state == "running"
     val waiting by DownloadState.queue.collectAsState()
-    val canAnalyze = model.ready && !model.analyzing && !running
+    val canAnalyze = model.ready && !model.analyzing
     val scroll = rememberScrollState()
     val parallax = motionEnabled(LocalContext.current)
     Column(
@@ -672,7 +672,7 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
     val current = model.media ?: return
     val pro = model.mode == "pro"
     val running = status.state == "running"
-    val enabled = model.ready && !running && !model.preparing
+    val enabled = model.ready && !model.preparing
     val recs = recommendations(current, pro, model.tier)
     val context = LocalContext.current
     var previous by remember(current) { mutableStateOf(model.choice) }
