@@ -196,7 +196,6 @@ object Discover {
     private val youtube: (String) -> List<Hit> = { query -> Tube.search("YouTube", query) }
 
     private val pools = listOf(
-        Row("Shorts", listOf("humour africain shorts", "football shorts", "danse afrobeats shorts", "astuce shorts", "comédie shorts"), { query -> Tube.search("YouTube", query, 61L) }, shorts = true),
         Row("Films", listOf("film complet en français", "film d'action complet vf", "film africain complet", "film complet comédie"), youtube, watch = true),
         Row("Domaine public", listOf("classic film", "silent film", "western", "comedy classic", "cartoon"), { query -> Finder.archive(query).filter { !it.audio } }, source = "archive"),
         Row("Séries et dramas", listOf("série complète en français", "drama coréen vostfr", "drama chinois complet"), youtube, watch = true),
@@ -226,7 +225,7 @@ object Discover {
                 rows = (0 until array.length()).map {
                     val item = array.getJSONObject(it)
                     item.getString("title") to HitJson.decode(item.getJSONArray("hits"))
-                }
+                }.filter { it.first != "Shorts" }
                 recent = System.currentTimeMillis() - saved.optLong("t") < 3L * 3600L * 1000L
             }
         } catch (e: Exception) {
