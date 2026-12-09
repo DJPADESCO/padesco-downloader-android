@@ -270,6 +270,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                 Row(
                     Modifier.fillMaxWidth().clickable {
                         model.hit = hit
+                        model.sampleFrom = "results"
                         model.screen = "sample"
                     },
                     verticalAlignment = Alignment.CenterVertically,

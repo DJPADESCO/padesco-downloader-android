@@ -649,7 +649,7 @@ fun App() {
             "player" -> "result"
             "watch" -> model.watchFrom
             "photo" -> "library"
-            "sample" -> "results"
+            "sample" -> model.sampleFrom
             "web" -> model.webFrom
             "privacy" -> "settings"
             else -> "home"
@@ -685,7 +685,7 @@ fun App() {
                             "explore" -> ExplorerScreen(model)
                             "shorts" -> ShortsScreen(model)
                             "games" -> GamesScreen(model)
-                            "sample" -> SampleScreen(model, { model.screen = "results" }) { address ->
+                            "sample" -> SampleScreen(model, { model.screen = model.sampleFrom }) { address ->
                                 model.url = address
                                 model.screen = "home"
                                 analyze()
