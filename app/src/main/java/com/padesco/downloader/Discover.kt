@@ -302,7 +302,7 @@ fun StatusNotice(model: AppModel) {
             color = InkMain,
             fontSize = 14.sp
         )
-        OutlinedButton(onClick = { model.recheck?.invoke() }) { Text("Chercher une mise à jour") }
+        OutlinedButton(onClick = { model.recheck?.invoke() }) { Text("Chercher une mise à jour", color = InkMain) }
     }
 }
 

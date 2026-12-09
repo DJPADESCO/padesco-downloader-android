@@ -86,12 +86,12 @@ fun Preview(item: Item, side: Int, scale: ContentScale, modifier: Modifier) {
             }
         }
     }
-    Box(modifier.background(NavyLight), contentAlignment = Alignment.Center) {
+    Box(modifier.background(InkTile), contentAlignment = Alignment.Center) {
         val image = bitmap
         if (image != null) {
             Image(bitmap = image, contentDescription = null, contentScale = scale, modifier = Modifier.fillMaxSize())
         } else {
-            Icon(Ic.kind(item.kind), contentDescription = null, tint = Sky, modifier = Modifier.size(28.dp))
+            Icon(Ic.kind(item.kind), contentDescription = null, tint = InkSoft, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -175,21 +175,21 @@ fun LibraryScreen(model: AppModel) {
                 TextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Que cherches-tu ?", color = Sky, fontSize = 20.sp) },
-                    textStyle = TextStyle(color = Color.White, fontSize = 20.sp),
+                    placeholder = { Text("Que cherches-tu ?", color = InkSoft, fontSize = 20.sp) },
+                    textStyle = TextStyle(color = InkMain, fontSize = 20.sp),
                     singleLine = true,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Blue
+                        focusedIndicatorColor = Orange
                     ),
                     modifier = Modifier.weight(1f).focusRequester(focus)
                 )
             }
-            Text("${shown.size} résultat(s)", color = Sky, fontSize = 13.sp)
+            Text("${shown.size} résultat(s)", color = InkSoft, fontSize = 13.sp)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Mes fichiers", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Mes fichiers", color = InkMain, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Round(Ic.sort, "Trier") {
                     order = when (order) {
                         "recent" -> "size"
@@ -225,12 +225,12 @@ fun LibraryScreen(model: AppModel) {
                     "name" -> "nom"
                     else -> "récents"
                 },
-                color = Sky,
+                color = InkSoft,
                 fontSize = 13.sp
             )
         }
-        if (notice.isNotEmpty()) Text(notice, color = Alert)
-        if (shown.isEmpty()) Text(if (searching) "Aucun résultat." else "Rien ici pour l'instant.", color = Sky)
+        if (notice.isNotEmpty()) Text(notice, color = InkAlert)
+        if (shown.isEmpty()) Text(if (searching) "Aucun résultat." else "Rien ici pour l'instant.", color = InkSoft)
         LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shown, key = { it.uri.toString() }) { item ->
                 Reveal {
@@ -255,15 +255,15 @@ fun LibraryScreen(model: AppModel) {
                 ) {
                     Preview(item, 256, ContentScale.Crop, Modifier.size(72.dp).clip(RoundedCornerShape(14.dp)))
                     Column(Modifier.weight(1f)) {
-                        Text(cleanName(item.name), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(formatSize(item.size), color = Sky, fontSize = 14.sp)
+                        Text(cleanName(item.name), color = InkMain, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(formatSize(item.size), color = InkSoft, fontSize = 14.sp)
                     }
                     val favorite = item.uri.toString() in favorites
                     IconButton(onClick = { favorites = Bonus.toggle(context, item.uri.toString()) }) {
-                        Icon(if (favorite) Ic.starFull else Ic.star, contentDescription = "Favori", tint = if (favorite) Sky else Color.White)
+                        Icon(if (favorite) Ic.starFull else Ic.star, contentDescription = "Favori", tint = if (favorite) Orange else InkMain)
                     }
                     IconButton(onClick = { menu = item }) {
-                        Icon(Ic.more, contentDescription = "Options", tint = Color.White)
+                        Icon(Ic.more, contentDescription = "Options", tint = InkMain)
                     }
                 }
                 }
@@ -288,20 +288,20 @@ fun LibraryScreen(model: AppModel) {
                         false -> Text("Active le Wi-Fi ou le point d'accès, puis réessaie.")
                         else -> {
                             Text("Ton ami se connecte au même Wi-Fi (ou à ton point d'accès) et ouvre ce lien dans son navigateur :")
-                            Text(LocalShare.address, color = Sky, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(LocalShare.address, color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                PdlLinkButton(onClick = {
                     LocalShare.stop()
                     nearby = null
                 }) { Text("Arrêter") }
             },
             dismissButton = {
                 if (ready == true) {
-                    TextButton(onClick = {
+                    PdlLinkButton(onClick = {
                         val clip = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         clip.setPrimaryClip(android.content.ClipData.newPlainText("PDL", LocalShare.address))
                     }) { Text("Copier") }
@@ -316,36 +316,36 @@ fun LibraryScreen(model: AppModel) {
             title = { Text(cleanName(item.name), maxLines = 2, fontSize = 16.sp) },
             text = {
                 Column {
-                    TextButton(onClick = {
+                    PdlLinkButton(onClick = {
                         menu = null
                         if (!Library.share(context, item)) notice = "Envoi impossible."
                     }) { Text("Envoyer") }
-                    TextButton(onClick = {
+                    PdlLinkButton(onClick = {
                         menu = null
                         if (!Bonus.whatsapp(context, item.uri, item.mime)) notice = "WhatsApp n'est pas disponible."
                     }) { Text("Envoyer sur WhatsApp") }
-                    TextButton(onClick = {
+                    PdlLinkButton(onClick = {
                         menu = null
                         nearby = item
                     }) { Text("Partager près de moi") }
-                    TextButton(onClick = {
+                    PdlLinkButton(onClick = {
                         menu = null
                         if (!Library.edit(context, item)) notice = "Aucun éditeur disponible."
                     }) { Text("Modifier") }
                     if (item.own) {
-                        TextButton(onClick = {
+                        PdlLinkButton(onClick = {
                             menu = null
                             name = item.name.substringBeforeLast('.')
                             renaming = item
                         }) { Text("Renommer") }
-                        TextButton(onClick = {
+                        PdlLinkButton(onClick = {
                             menu = null
                             deleting = item
-                        }) { Text("Supprimer", color = Alert) }
+                        }) { Text("Supprimer", color = InkAlert) }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { menu = null }) { Text("Fermer") } }
+            confirmButton = { PdlLinkButton(onClick = { menu = null }) { Text("Fermer") } }
         )
     }
 
@@ -355,13 +355,13 @@ fun LibraryScreen(model: AppModel) {
             title = { Text("Renommer") },
             text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
             confirmButton = {
-                TextButton(onClick = {
+                PdlLinkButton(onClick = {
                     renaming = null
                     notice = if (Library.rename(context, item, name)) "" else "Renommage impossible."
                     reload()
                 }) { Text("Valider") }
             },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Annuler") } }
+            dismissButton = { PdlLinkButton(onClick = { renaming = null }) { Text("Annuler") } }
         )
     }
 
@@ -371,13 +371,13 @@ fun LibraryScreen(model: AppModel) {
             title = { Text("Supprimer ce fichier ?") },
             text = { Text(item.name) },
             confirmButton = {
-                TextButton(onClick = {
+                PdlLinkButton(onClick = {
                     deleting = null
                     notice = if (Library.delete(context, item)) "" else "Suppression impossible."
                     reload()
                 }) { Text("Supprimer") }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Annuler") } }
+            dismissButton = { PdlLinkButton(onClick = { deleting = null }) { Text("Annuler") } }
         )
     }
 }

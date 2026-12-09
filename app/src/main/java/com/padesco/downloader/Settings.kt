@@ -49,8 +49,8 @@ private const val SHOW_SOURCES_SETTINGS = false
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    Text(title, color = Color.White, fontWeight = FontWeight.Bold)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(NavyLight)) { content() }
+    Text(title, color = InkMain, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White)) { content() }
 }
 
 @Composable
@@ -61,10 +61,10 @@ private fun Line(icon: ImageVector, title: String, note: String = "", onClick: (
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = InkMain, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White)
-            if (note.isNotEmpty()) Text(note, color = Sky, fontSize = 13.sp)
+            Text(title, color = InkMain)
+            if (note.isNotEmpty()) Text(note, color = InkSoft, fontSize = 13.sp)
         }
         end()
     }
@@ -74,7 +74,7 @@ private fun Line(icon: ImageVector, title: String, note: String = "", onClick: (
 fun TopBar(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Round(Ic.back, "Retour") { onBack() }
-        Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = InkMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -103,13 +103,13 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                PdlLinkButton(onClick = {
                     Extra.jamendoId = value
                     context.getSharedPreferences("padesco", 0).edit().putString("jamendoid", value).apply()
                     jamendo = null
                 }) { Text("Enregistrer") }
             },
-            dismissButton = { TextButton(onClick = { jamendo = null }) { Text("Annuler") } }
+            dismissButton = { PdlLinkButton(onClick = { jamendo = null }) { Text("Annuler") } }
         )
     }
     if (ask.isNotEmpty()) {
@@ -132,11 +132,11 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation()
                     )
-                    if (wrong) Text(if (lockNote.isNotEmpty()) lockNote else "Code incorrect.", color = Alert)
+                    if (wrong) Text(if (lockNote.isNotEmpty()) lockNote else "Code incorrect.", color = InkAlert)
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                PdlLinkButton(onClick = {
                     if (code.length == 4) {
                         if (ask == "set") {
                             Parental.set(context, code)
@@ -162,7 +162,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 }) { Text("Valider") }
             },
             dismissButton = {
-                TextButton(onClick = {
+                PdlLinkButton(onClick = {
                     ask = ""
                     code = ""
                     wrong = false
@@ -222,7 +222,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                     if (it) adultAsk = true else Adult.disable(context)
                 })
             }
-            if (adultNote.isNotEmpty()) Text(adultNote, color = Alert, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+            if (adultNote.isNotEmpty()) Text(adultNote, color = InkAlert, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
         }
         ExtraSettings(model)
         Section("PDL Kids") {
@@ -241,7 +241,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                     }
                 })
             }
-            if (kidsNote.isNotEmpty()) Text(kidsNote, color = Alert)
+            if (kidsNote.isNotEmpty()) Text(kidsNote, color = InkAlert)
         }
         Section("Lecteur") {
             Line(Ic.pip, "Fenêtre flottante automatique", "La vidéo continue dans une petite fenêtre quand tu quittes PDL (Android 8 et plus)") {
@@ -357,7 +357,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             Line(Ic.info, "Mentions légales", onClick = { model.openWeb("https://dj-padesco-site-officiel.vercel.app/pdl/legal") })
             Line(Ic.info, "Droits d'auteur", onClick = { model.openWeb("https://dj-padesco-site-officiel.vercel.app/pdl/copyright") })
         }
-        if (stats.isNotEmpty()) Text(stats, color = Sky, fontSize = 13.sp)
+        if (stats.isNotEmpty()) Text(stats, color = InkSoft, fontSize = 13.sp)
     }
 }
 
@@ -380,8 +380,8 @@ fun PrivacyScreen(model: AppModel) {
             "Responsabilité" to "Télécharge seulement les contenus que tu as le droit de télécharger."
         ).forEach { (title, text) ->
             Column {
-                Text(title, color = Color.White, fontWeight = FontWeight.Bold)
-                Text(text, color = Sky, fontSize = 14.sp)
+                Text(title, color = InkMain, fontWeight = FontWeight.Bold)
+                Text(text, color = InkSoft, fontSize = 14.sp)
             }
         }
     }
@@ -443,5 +443,5 @@ private fun ExtraSettings(model: AppModel) {
             note = "Tutoriels réactivés."
         })
     }
-    if (note.isNotEmpty()) Text(note, color = Sky)
+    if (note.isNotEmpty()) Text(note, color = InkSoft)
 }
