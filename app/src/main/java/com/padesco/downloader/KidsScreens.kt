@@ -72,6 +72,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -293,16 +294,15 @@ private fun KidsBar(title: String, onBack: () -> Unit) {
     }
 }
 
-private fun kidsIcon(id: String): ImageVector = when (id) {
-    "videos" -> Ic.play
-    "films" -> Ic.movie
-    "shorts" -> Ic.shorts
-    "music" -> Ic.note
-    "stories" -> Ic.headphones
-    "images" -> Ic.image
-    "learn" -> Ic.school
-    "books" -> Ic.book
-    else -> Ic.video
+private fun kidsArt(id: String): Int = when (id) {
+    "films" -> R.drawable.kids_films
+    "shorts" -> R.drawable.kids_shorts
+    "music" -> R.drawable.kids_music
+    "stories" -> R.drawable.kids_stories
+    "images" -> R.drawable.kids_images
+    "learn" -> R.drawable.kids_learn
+    "books" -> R.drawable.kids_books
+    else -> R.drawable.kids_videos
 }
 
 private fun kidsShort(cat: KidsCategory): String = when (cat.id) {
@@ -434,7 +434,7 @@ private fun KidsHome(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Icon(Ic.gamepad, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+                Image(painterResource(R.drawable.kids_games), contentDescription = null, modifier = Modifier.size(56.dp))
                 Text("Jeux", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
             }
         }
@@ -449,7 +449,7 @@ private fun KidsHome(
                         Box(
                             Modifier.size(68.dp).shadow(3.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(cat.color),
                             contentAlignment = Alignment.Center
-                        ) { Icon(kidsIcon(cat.id), contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp)) }
+                        ) { Image(painterResource(kidsArt(cat.id)), contentDescription = null, modifier = Modifier.size(50.dp)) }
                         Text(kidsShort(cat), color = KInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
