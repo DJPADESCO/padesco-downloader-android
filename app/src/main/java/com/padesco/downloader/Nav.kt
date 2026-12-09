@@ -89,7 +89,6 @@ fun FloatingBar(model: AppModel, downloading: Boolean, modifier: Modifier = Modi
     val items = listOfNotNull(
         NavItem("home", Ic.home, "Accueil"),
         NavItem("download", Ic.download, "Téléchargements"),
-        if (Features.shorts) NavItem("shorts", Ic.shorts, "Shorts") else null,
         if (Features.games) NavItem("games", Ic.gamepad, "Jeux") else null
     )
     val current = group(model.screen)
