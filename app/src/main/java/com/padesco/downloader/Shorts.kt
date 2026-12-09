@@ -289,13 +289,18 @@ fun ShortsScreen(model: AppModel) {
             val pager = rememberPagerState(initialPage = ShortsFeed.position.coerceIn(0, list.size - 1)) { list.size }
             LaunchedEffect(pager.currentPage) { ShortsFeed.position = pager.currentPage }
             LaunchedEffect(pager.currentPage, list.size) {
-                var tries = 0
-                while (pager.currentPage >= ShortsFeed.list.size - 3 && tries < 3) {
-                    val before = ShortsFeed.list.size
-                    ShortsFeed.load(context, true)
-                    if (ShortsFeed.list.size > before) break
-                    tries += 1
-                    delay(3000)
+                if (!ShortsFeed.loading && ShortsFeed.list.size - pager.currentPage <= 8) {
+                    scope.launch {
+                        var tries = 0
+                        while (ShortsFeed.list.size - ShortsFeed.position <= 8 && tries < 3) {
+                            val before = ShortsFeed.list.size
+                            ShortsFeed.load(context, true)
+                            if (ShortsFeed.list.size == before) {
+                                tries += 1
+                                delay(3000)
+                            }
+                        }
+                    }
                 }
             }
             LaunchedEffect(pager.currentPage, list.size) {
