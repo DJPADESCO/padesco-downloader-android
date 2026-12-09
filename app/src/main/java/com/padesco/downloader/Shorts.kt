@@ -331,14 +331,6 @@ fun ShortsScreen(model: AppModel) {
             MenuButton(model)
             Text("Shorts", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
-        if (ShortsFeed.notice.isNotEmpty()) {
-            Text(
-                ShortsFeed.notice,
-                color = Sky,
-                fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 14.dp, top = 58.dp, end = 14.dp)
-            )
-        }
     }
 }
 
