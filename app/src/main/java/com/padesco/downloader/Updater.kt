@@ -108,15 +108,20 @@ object Updater {
             if (connection.responseCode != 200) throw IOException("HTTP " + connection.responseCode)
             val list = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
             var json: JSONObject? = null
+            var best = -1
             for (i in 0 until list.length()) {
                 val item = list.getJSONObject(i)
-                if (item.getString("tag_name").startsWith("test-")) {
-                    json = item
-                    break
+                val tag = item.getString("tag_name")
+                if (tag.startsWith("test-")) {
+                    val value = tag.removePrefix("test-").toIntOrNull() ?: continue
+                    if (value > best) {
+                        best = value
+                        json = item
+                    }
                 }
             }
             val chosen = json ?: return null
-            val number = chosen.getString("tag_name").removePrefix("test-").toIntOrNull() ?: return null
+            val number = best
             val own = BuildConfig.VERSION_NAME.substringAfterLast('.').toIntOrNull() ?: 0
             if (number <= own) return null
             val assets = chosen.getJSONArray("assets")
