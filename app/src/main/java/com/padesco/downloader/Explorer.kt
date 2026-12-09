@@ -225,7 +225,7 @@ fun ExplorerScreen(model: AppModel) {
             leadingIcon = { Icon(Ic.globe, contentDescription = null, tint = InkSoft) },
             trailingIcon = {
                 Box(Modifier.padding(end = 6.dp)) {
-                    if (typed.isEmpty()) Round(Ic.search, "Chercher", Blue) { go() } else Round(Ic.close, "Effacer") { typed = "" }
+                    if (typed.isEmpty()) Round(Ic.search, "Chercher", Orange, Navy) { go() } else Round(Ic.close, "Effacer") { typed = "" }
                 }
             },
             modifier = Modifier.fillMaxWidth().tourTarget("explore.field")
@@ -277,7 +277,7 @@ fun ExplorerScreen(model: AppModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Favoris", color = InkMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 PdlLinkButton(onClick = { editing = !editing }) { Text(if (editing) "Terminé" else "Modifier", color = InkMain) }
-                Round(Ic.plus, "Ajouter un favori", Blue) { adding = true }
+                Round(Ic.plus, "Ajouter un favori", Orange, Navy) { adding = true }
             }
             if (favorites.isEmpty()) {
                 Text("Aucun favori. Touche + pour en ajouter.", color = InkSoft, fontSize = 14.sp)
