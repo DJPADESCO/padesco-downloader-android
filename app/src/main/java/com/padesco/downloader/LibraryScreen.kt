@@ -143,21 +143,23 @@ fun LibraryScreen(model: AppModel) {
 
     LaunchedEffect(model.phone) { reload() }
 
-    val matching = model.files.filter {
-        if (searching) {
-            it.name.contains(query.trim(), ignoreCase = true)
-        } else if (model.filter == "all") {
-            true
-        } else if (model.filter == "favorite") {
-            it.uri.toString() in favorites
-        } else {
-            it.kind == model.filter
+    val shown = remember(model.files, searching, query, model.filter, order, favorites) {
+        val matching = model.files.filter {
+            if (searching) {
+                it.name.contains(query.trim(), ignoreCase = true)
+            } else if (model.filter == "all") {
+                true
+            } else if (model.filter == "favorite") {
+                it.uri.toString() in favorites
+            } else {
+                it.kind == model.filter
+            }
         }
-    }
-    val shown = when (order) {
-        "size" -> matching.sortedByDescending { it.size }
-        "name" -> matching.sortedBy { it.name.lowercase() }
-        else -> matching
+        when (order) {
+            "size" -> matching.sortedByDescending { it.size }
+            "name" -> matching.sortedBy { it.name.lowercase() }
+            else -> matching
+        }
     }
 
     fun closeSearch() {
