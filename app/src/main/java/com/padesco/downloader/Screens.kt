@@ -135,6 +135,7 @@ class AppModel {
     var sourceNote by mutableStateOf("")
     var hits by mutableStateOf<List<Hit>>(emptyList())
     var hit by mutableStateOf<Hit?>(null)
+    var sampleFrom by mutableStateOf("results")
     var phone by mutableStateOf(false)
     var drawer by mutableStateOf(false)
 

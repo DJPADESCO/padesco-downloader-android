@@ -274,6 +274,7 @@ private fun Shelf(title: String, hits: List<Hit>, model: AppModel) {
             Column(
                 Modifier.width(150.dp).clickable {
                     model.hit = hit
+                    model.sampleFrom = "home"
                     model.screen = "sample"
                 },
                 verticalArrangement = Arrangement.spacedBy(3.dp)
