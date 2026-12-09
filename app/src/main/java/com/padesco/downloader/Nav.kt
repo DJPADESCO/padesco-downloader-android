@@ -168,43 +168,6 @@ fun AppDrawer(model: AppModel, actions: Actions, content: @Composable () -> Unit
         model.screen = "home"
     }
 
-    var kidsAsk by remember { mutableStateOf(false) }
-    if (kidsAsk) {
-        var code by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { kidsAsk = false },
-            title = { Text("Protéger PDL Kids") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Parents : choisissez un code à 4 chiffres. Il protège la sortie de PDL Kids et ses réglages.")
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) code = it },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        visualTransformation = PasswordVisualTransformation()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (code.length == 4) {
-                        Parental.set(context, code)
-                        model.parental = true
-                        kidsAsk = false
-                        enterKids()
-                    }
-                }) { Text("Créer le code") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    kidsAsk = false
-                    enterKids()
-                }) { Text("Entrer sans code") }
-            }
-        )
-    }
-
     ModalNavigationDrawer(
         drawerState = state,
         gesturesEnabled = state.currentValue == DrawerValue.Open,
@@ -226,7 +189,7 @@ fun AppDrawer(model: AppModel, actions: Actions, content: @Composable () -> Unit
                     )
                     Spacer(Modifier.height(8.dp))
                     DrawerLine(Ic.kids, "PDL Kids", false) {
-                        go { if (Parental.on(context)) enterKids() else kidsAsk = true }
+                        go { enterKids() }
                     }
                 }
             }
