@@ -10,6 +10,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class Release(val version: String, val url: String, val size: Long = 0L, val delta: String? = null, val deltaSize: Long = 0L) {
@@ -21,7 +22,10 @@ object Updater {
 
     private const val SITE = "https://github.com/DJPADESCO/padesco-downloader-android/releases"
 
+    private const val PREVIEWS = "https://api.github.com/repos/DJPADESCO/padesco-downloader-android/releases?per_page=10"
+
     fun check(context: Context): Release? {
+        if (context.packageName.endsWith(".preview")) return viaPreview(context)
         return try {
             viaApi(context)
         } catch (first: Exception) {
@@ -92,6 +96,47 @@ object Updater {
             }
         }
         return Release(version, fullUrl, fullSize, deltaUrl, deltaSize)
+    }
+
+    private fun viaPreview(context: Context): Release? {
+        val connection = URL(PREVIEWS).openConnection() as HttpURLConnection
+        connection.setRequestProperty("User-Agent", "PDL/" + BuildConfig.VERSION_NAME)
+        connection.connectTimeout = 10000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        try {
+            if (connection.responseCode != 200) throw IOException("HTTP " + connection.responseCode)
+            val list = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+            var json: JSONObject? = null
+            for (i in 0 until list.length()) {
+                val item = list.getJSONObject(i)
+                if (item.getString("tag_name").startsWith("test-")) {
+                    json = item
+                    break
+                }
+            }
+            val chosen = json ?: return null
+            val number = chosen.getString("tag_name").removePrefix("test-").toIntOrNull() ?: return null
+            val own = BuildConfig.VERSION_NAME.substringAfterLast('.').toIntOrNull() ?: 0
+            if (number <= own) return null
+            val assets = chosen.getJSONArray("assets")
+            val found = HashMap<String, Pair<String, Long>>()
+            for (i in 0 until assets.length()) {
+                val asset = assets.getJSONObject(i)
+                found[asset.getString("name")] = asset.getString("browser_download_url") to asset.optLong("size")
+            }
+            val full = found["PDL-preview.apk"] ?: return null
+            val delta = try {
+                val installed = Delta.sha256(File(context.applicationInfo.sourceDir)).take(16)
+                found["$installed-arm64-v8a.delta"]
+            } catch (e: Exception) {
+                null
+            }
+            val version = BuildConfig.VERSION_NAME.substringBeforeLast('.') + "." + number
+            return Release(version, full.first, full.second, delta?.first, delta?.second ?: 0L)
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun viaApi(context: Context): Release? {
