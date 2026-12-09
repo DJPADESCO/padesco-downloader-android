@@ -84,15 +84,18 @@ object Parental {
     }
 
     fun clear(context: Context) {
-        prefs(context).edit().remove("pin").remove("pinfails").remove("pinlock").remove("pinreal").remove("pinat").remove("recq1").remove("recq2").remove("reca1").remove("reca2").remove("wipeat").remove("wipereal").apply()
+        prefs(context).edit().remove("pin").remove("pinfails").remove("pinlock").remove("pinreal").remove("pinat").remove("rect1").remove("rect2").remove("reca1").remove("reca2").remove("wipeat").remove("wipereal").apply()
     }
 
     val questions = listOf(
         "Comment s'appelait ton premier animal ?",
-        "Dans quelle ville es-tu né(e) ?",
-        "Quel est le prénom de ton meilleur ami d'enfance ?",
+        "Quel était ton surnom d'enfance ?",
         "Comment s'appelait ton école primaire ?",
-        "Quel était ton surnom d'enfance ?"
+        "Quel est le prénom de ton meilleur ami d'enfance ?",
+        "Dans quelle rue habitais-tu quand tu étais enfant ?",
+        "Quel était ton plat préféré quand tu étais petit(e) ?",
+        "Quel est le prénom de ton premier professeur ?",
+        "Quel métier rêvais-tu de faire quand tu étais enfant ?"
     )
 
     private const val WIPE_WAIT = 86400000L
@@ -113,19 +116,21 @@ object Parental {
 
     fun recoveryQuestions(context: Context): Pair<String, String> {
         val saved = prefs(context)
-        return Pair(questions.getOrElse(saved.getInt("recq1", 0)) { "" }, questions.getOrElse(saved.getInt("recq2", 1)) { "" })
+        return Pair(saved.getString("rect1", "") ?: "", saved.getString("rect2", "") ?: "")
     }
 
-    fun setRecovery(context: Context, first: Int, answer1: String, second: Int, answer2: String): Boolean {
+    fun setRecovery(context: Context, question1: String, answer1: String, question2: String, answer2: String): Boolean {
+        val q1 = question1.trim()
+        val q2 = question2.trim()
         val a1 = clean(answer1)
         val a2 = clean(answer2)
-        if (first == second || first !in questions.indices || second !in questions.indices) return false
+        if (q1.length < 5 || q2.length < 5 || q1.equals(q2, ignoreCase = true)) return false
         if (a1.length < 2 || a2.length < 2) return false
         val s1 = newSalt()
         val s2 = newSalt()
         prefs(context).edit()
-            .putInt("recq1", first)
-            .putInt("recq2", second)
+            .putString("rect1", q1)
+            .putString("rect2", q2)
             .putString("reca1", s1 + ":" + slow(s1, a1))
             .putString("reca2", s2 + ":" + slow(s2, a2))
             .apply()
@@ -188,7 +193,7 @@ object Parental {
         val edit = prefs(context).edit()
         listOf(
             "kids", "kidsage", "kidshidden", "kidsstrict", "kidssources", "kidswords", "kidsitems", "kidsplays", "kidsgamesoff",
-            "pin", "pinfails", "pinlock", "pinreal", "pinat", "recq1", "recq2", "reca1", "reca2", "wipeat", "wipereal"
+            "pin", "pinfails", "pinlock", "pinreal", "pinat", "rect1", "rect2", "reca1", "reca2", "wipeat", "wipereal"
         ).forEach { edit.remove(it) }
         edit.apply()
         Kids.load(context)
