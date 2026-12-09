@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -254,7 +255,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         model.searching = false
     }
     val shown = model.hits.filter { model.kind == "all" || it.audio == (model.kind == "audio") }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TopBar(model.query) { onBack() }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("all" to "Tout", "audio" to "Chansons", "video" to "Vidéos").forEach { (value, label) ->
@@ -268,11 +269,11 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
             items(shown) { hit ->
                 val favorite = model.faves.any { it.url == hit.url }
                 Row(
-                    Modifier.fillMaxWidth().clickable {
+                    Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Color.White).clickable {
                         model.hit = hit
                         model.sampleFrom = "results"
                         model.screen = "sample"
-                    },
+                    }.padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {

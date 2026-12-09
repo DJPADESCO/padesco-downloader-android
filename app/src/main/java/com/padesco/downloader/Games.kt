@@ -39,7 +39,7 @@ import java.io.ByteArrayInputStream
 
 @Composable
 fun GamesScreen(model: AppModel) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuButton(model)
             Text("Jeux", color = InkMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
