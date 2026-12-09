@@ -267,14 +267,14 @@ object Discover {
 }
 
 @Composable
-private fun Shelf(title: String, hits: List<Hit>, model: AppModel) {
+fun Shelf(title: String, hits: List<Hit>, model: AppModel, from: String = "home") {
     Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(hits) { hit ->
             Column(
                 Modifier.width(150.dp).clickable {
                     model.hit = hit
-                    model.sampleFrom = "home"
+                    model.sampleFrom = from
                     model.screen = "sample"
                 },
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -311,7 +311,6 @@ fun DiscoverRows(model: AppModel) {
     StatusNotice(model)
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Features.discover) { if (Features.discover) Discover.load(context) }
-    if (model.faves.isNotEmpty()) Shelf("Mes favoris", model.faves, model)
     if (Features.discover) Discover.rows.forEach { (title, hits) ->
         val shown = hits.filter { !Sources.disabled(it.source) }
         if (shown.isNotEmpty()) Shelf(title, shown, model)
