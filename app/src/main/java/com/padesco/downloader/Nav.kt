@@ -100,7 +100,7 @@ fun FloatingBar(model: AppModel, downloading: Boolean, modifier: Modifier = Modi
                 .height(68.dp)
                 .shadow(16.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
-                .background(Color(0xFF16307F))
+                .background(Navy)
                 .border(BorderStroke(1.dp, Color(0x33FFFFFF)), shape)
                 .padding(horizontal = 6.dp)
                 .tourTarget("nav.bar"),
@@ -108,8 +108,8 @@ fun FloatingBar(model: AppModel, downloading: Boolean, modifier: Modifier = Modi
         ) {
             items.forEach { item ->
                 val chosen = current == item.id
-                val fill by animateColorAsState(if (chosen) Blue else Color.Transparent, label = "fill")
-                val tint by animateColorAsState(if (chosen) Color.White else Sky, label = "tint")
+                val fill by animateColorAsState(if (chosen) Orange else Color.Transparent, label = "fill")
+                val tint by animateColorAsState(if (chosen) Navy else PageMist, label = "tint")
                 Column(
                     Modifier
                         .weight(1f)
@@ -220,7 +220,7 @@ fun AppDrawer(model: AppModel, actions: Actions, content: @Composable () -> Unit
                     }
                     Text(
                         "Version ${BuildConfig.VERSION_NAME}",
-                        color = Sky,
+                        color = PageMist,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 28.dp)
                     )
@@ -243,12 +243,12 @@ private fun DrawerLine(icon: ImageVector, label: String, selected: Boolean, onCl
         onClick = onClick,
         icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp)) },
         colors = NavigationDrawerItemDefaults.colors(
-            selectedContainerColor = Blue,
+            selectedContainerColor = Orange,
             unselectedContainerColor = Color.Transparent,
-            selectedTextColor = Color.White,
+            selectedTextColor = Navy,
             unselectedTextColor = Color.White,
-            selectedIconColor = Color.White,
-            unselectedIconColor = Sky
+            selectedIconColor = Navy,
+            unselectedIconColor = PageMist
         ),
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
@@ -263,13 +263,13 @@ fun HomeCards(model: AppModel, actions: Actions) {
                     .weight(1f)
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(Brush.linearGradient(listOf(Blue, Color(0xFF5B7CFF))))
+                    .background(Brush.linearGradient(listOf(Navy, Color(0xFF1B2A5C))))
                     .clickable { model.screen = "explore" }
                     .padding(16.dp)
                     .tourTarget("home.explorer"),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(Ic.compass, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
+                Icon(Ic.compass, contentDescription = null, tint = Orange, modifier = Modifier.size(38.dp))
                 Column {
                     Text("Explorer", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text("Sites, recherche, favoris", color = Color(0xCCFFFFFF), fontSize = 13.sp)

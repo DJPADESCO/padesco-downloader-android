@@ -280,9 +280,9 @@ fun Chips(title: String, options: List<Pair<String, String>>, selected: String, 
                 label = { Text(label) },
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = Color.White,
-                    labelColor = Blue,
-                    selectedContainerColor = Blue,
-                    selectedLabelColor = Color.White
+                    labelColor = Navy,
+                    selectedContainerColor = Orange,
+                    selectedLabelColor = Navy
                 )
             )
         }
@@ -317,14 +317,14 @@ fun Thumbnail(url: String?, modifier: Modifier) {
         value = if (url == null) null else loadThumb(url)
     }
     Box(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(NavyLight),
+        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(InkTile),
         contentAlignment = Alignment.Center
     ) {
         val image = bitmap
         if (image != null) {
             Image(bitmap = image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Icon(Ic.video, contentDescription = null, tint = Sky, modifier = Modifier.size(34.dp))
+            Icon(Ic.video, contentDescription = null, tint = InkSoft, modifier = Modifier.size(34.dp))
         }
     }
 }
@@ -333,7 +333,7 @@ fun Thumbnail(url: String?, modifier: Modifier) {
 fun Logo() {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(52.dp))
-        Text("PDL", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("PDL", color = InkMain, fontSize = 26.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -343,7 +343,7 @@ fun Header(actions: Actions) {
         Logo()
         Spacer(Modifier.weight(1f))
         Row(
-            Modifier.clip(RoundedCornerShape(22.dp)).background(NavyLight).clickable { actions.settings() }
+            Modifier.clip(RoundedCornerShape(22.dp)).background(Navy).clickable { actions.settings() }
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -359,13 +359,13 @@ fun UpdateBanner(model: AppModel, running: Boolean, actions: Actions) {
     val release = model.release ?: return
     val percent = model.updatePercent
     Row(
-        Modifier.fillMaxWidth().background(Blue)
+        Modifier.fillMaxWidth().background(Orange)
             .clickable(enabled = percent == null && !running) { actions.install() }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(Ic.download, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(Ic.download, contentDescription = null, tint = Navy, modifier = Modifier.size(20.dp))
         Text(
             when {
                 percent != null && model.updateWaiting -> "En attente de la connexion · $percent %"
@@ -373,7 +373,7 @@ fun UpdateBanner(model: AppModel, running: Boolean, actions: Actions) {
                 model.apk != null -> "PDL ${release.version} est prêt : touche pour installer"
                 else -> "Nouvelle version ${release.version} : touche pour mettre à jour"
             },
-            color = Color.White,
+            color = Navy,
             fontSize = 14.sp,
             modifier = Modifier.weight(1f)
         )
@@ -399,7 +399,7 @@ fun UpdateCard(model: AppModel, running: Boolean, actions: Actions) {
             LinearProgressIndicator(
                 progress = { percent / 100f },
                 modifier = Modifier.fillMaxWidth().height(12.dp),
-                color = Blue,
+                color = Orange,
                 trackColor = Selected
             )
             Text("La reprise est automatique.", color = Grey, fontSize = 13.sp)
@@ -414,7 +414,7 @@ fun UpdateCard(model: AppModel, running: Boolean, actions: Actions) {
 @Composable
 fun Panel(content: @Composable () -> Unit) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = Light),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -449,7 +449,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             shape = RoundedCornerShape(20.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { if (canAnalyze && model.url.isNotBlank()) actions.analyze() }),
-            leadingIcon = { Icon(Ic.search, contentDescription = null, tint = Sky) },
+            leadingIcon = { Icon(Ic.search, contentDescription = null, tint = InkSoft) },
             trailingIcon = {
                 Box(Modifier.padding(end = 6.dp)) {
                     if (model.url.isEmpty()) {
@@ -483,14 +483,14 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         HomeCards(model, actions)
 
         if (model.analyzing || model.engineBusy) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Sky, trackColor = NavyLight)
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Orange, trackColor = InkTile)
         }
-        if (model.analyzing && model.found.isNotEmpty()) Text(model.found, color = Color.White)
-        if (model.engine.isNotEmpty()) Text(model.engine, color = Sky, fontSize = 14.sp)
-        if (model.message.isNotEmpty()) Text(model.message, color = Alert, fontWeight = FontWeight.Bold)
+        if (model.analyzing && model.found.isNotEmpty()) Text(model.found, color = InkMain)
+        if (model.engine.isNotEmpty()) Text(model.engine, color = InkSoft, fontSize = 14.sp)
+        if (model.message.isNotEmpty()) Text(model.message, color = Danger, fontWeight = FontWeight.Bold)
         if (!Kids.on && model.message.isNotEmpty() && model.url.trim().startsWith("http", ignoreCase = true)) {
-            TextButton(onClick = { model.openWeb(model.url.trim()) }) {
-                Text("Ouvrir la page pour trouver la vidéo", color = Sky)
+            PdlLinkButton(onClick = { model.openWeb(model.url.trim()) }) {
+                Text("Ouvrir la page pour trouver la vidéo", color = InkMain)
             }
         }
 
@@ -507,7 +507,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (optimized) Button(onClick = actions.battery) { Text("Batterie") }
                     Button(onClick = actions.resume) { Text("Reprendre") }
-                    TextButton(onClick = actions.ignore) { Text("Ignorer") }
+                    PdlLinkButton(onClick = actions.ignore) { Text("Ignorer") }
                 }
             }
         }
@@ -531,8 +531,8 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
 
         if (model.recents.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Récents", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = actions.clearRecents) { Text("Effacer", color = Sky) }
+                Text("Récents", color = InkMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                PdlLinkButton(onClick = actions.clearRecents) { Text("Effacer", color = InkMain) }
             }
             model.recents.forEach { item ->
                 Row(
@@ -541,14 +541,14 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(NavyLight),
+                        Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(InkTile),
                         contentAlignment = Alignment.Center
-                    ) { Icon(Ic.download, contentDescription = null, tint = Sky, modifier = Modifier.size(22.dp)) }
+                    ) { Icon(Ic.download, contentDescription = null, tint = InkSoft, modifier = Modifier.size(22.dp)) }
                     Column(Modifier.weight(1f)) {
-                        Text(item.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(siteName(item.url), color = Sky, fontSize = 13.sp)
+                        Text(item.title, color = InkMain, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(siteName(item.url), color = InkSoft, fontSize = 13.sp)
                     }
-                    Icon(Ic.next, contentDescription = null, tint = Sky, modifier = Modifier.size(20.dp))
+                    Icon(Ic.next, contentDescription = null, tint = InkSoft, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -559,12 +559,12 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
 @Composable
 fun RecCard(rec: Rec, selected: Boolean, recommended: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = if (selected) Selected else Color.White),
-        border = BorderStroke(2.dp, if (selected) Blue else Color.Transparent),
+        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFFFF1D6) else Color.White),
+        border = BorderStroke(2.dp, if (selected) Orange else Color.Transparent),
         modifier = Modifier.fillMaxWidth().clickable(enabled = enabled) { onClick() }
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (recommended) Text("RECOMMANDÉ", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (recommended) Text("RECOMMANDÉ", color = Navy, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(rec.title, color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(rec.note, color = Grey, fontSize = 13.sp)
             if (rec.size != null) Text("Taille estimée : ${formatSize(rec.size)}", color = Grey, fontSize = 13.sp)
@@ -716,17 +716,17 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
             }
         }
         if (current.type == "file") {
-            TextButton(onClick = actions.play) {
-                Icon(Ic.play, contentDescription = null, tint = Sky, modifier = Modifier.padding(end = 8.dp).size(16.dp))
-                Text("Aperçu", color = Sky)
+            PdlLinkButton(onClick = actions.play) {
+                Icon(Ic.play, contentDescription = null, tint = InkMain, modifier = Modifier.padding(end = 8.dp).size(16.dp))
+                Text("Aperçu", color = InkMain)
             }
         }
-        Text(current.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        Text(summary, color = Sky, fontSize = 14.sp)
-        Text("Analysé en %.1f s".format(model.seconds), color = Sky, fontSize = 12.sp)
+        Text(current.title, color = InkMain, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Text(summary, color = InkSoft, fontSize = 14.sp)
+        Text("Analysé en %.1f s".format(model.seconds), color = InkSoft, fontSize = 12.sp)
 
         if (recs.isNotEmpty()) {
-            Text("Choisis ton format", color = Color.White, fontWeight = FontWeight.Bold)
+            Text("Choisis ton format", color = InkMain, fontWeight = FontWeight.Bold)
             recs.forEachIndexed { index, rec ->
                 Appear(index, side = true) {
                     RecCard(rec, rec.choice == model.choice, index == 0, enabled) { model.choice = rec.choice }
@@ -738,8 +738,8 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { model.picked = current.entries.indices.toSet() }) { Text("Tout sélectionner") }
-                        TextButton(onClick = { model.picked = emptySet() }) { Text("Tout désélectionner") }
+                        PdlLinkButton(onClick = { model.picked = current.entries.indices.toSet() }) { Text("Tout sélectionner") }
+                        PdlLinkButton(onClick = { model.picked = emptySet() }) { Text("Tout désélectionner") }
                     }
                     Meta("${model.picked.size} sélectionné(s) sur ${current.entries.size}")
                     current.entries.forEachIndexed { index, entry ->
@@ -758,8 +758,8 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
         }
 
         if (current.type != "file" && !pro) {
-            TextButton(onClick = { model.moreOptions = !model.moreOptions }) {
-                Text(if (model.moreOptions) "Moins d'options" else "Plus d'options", color = Sky)
+            PdlLinkButton(onClick = { model.moreOptions = !model.moreOptions }) {
+                Text(if (model.moreOptions) "Moins d'options" else "Plus d'options", color = InkMain)
             }
         }
         if (showOptions) {
@@ -771,7 +771,7 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
         }
 
         if (model.message.isNotEmpty()) {
-            Text(model.message, color = Alert, fontWeight = FontWeight.Bold)
+            Text(model.message, color = Danger, fontWeight = FontWeight.Bold)
         }
         Button(
             onClick = actions.download,
@@ -788,8 +788,8 @@ fun ResultScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
             )
         }
         if (running) {
-            TextButton(onClick = actions.showProgress) {
-                Text("Un téléchargement est en cours : voir", color = Sky)
+            PdlLinkButton(onClick = actions.showProgress) {
+                Text("Un téléchargement est en cours : voir", color = InkMain)
             }
         }
     }
@@ -831,9 +831,9 @@ fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
             if (request.media.type == "video" && request.media.thumbnail != null) {
                 Thumbnail(request.media.thumbnail, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             }
-            Text(request.media.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(request.media.title, color = InkMain, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Light), modifier = Modifier.fillMaxWidth()) {
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     headline,
@@ -845,14 +845,14 @@ fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
                     DownloadStage(status, status.percent <= 0f || stage == 2)
                     Text(describe(status), color = if (status.quiet >= 20) Danger else Navy, fontWeight = FontWeight.Bold)
                     if (!NotificationManagerCompat.from(LocalContext.current).areNotificationsEnabled()) {
-                        TextButton(onClick = actions.notifications) { Text("Activer les notifications") }
+                        PdlLinkButton(onClick = actions.notifications) { Text("Activer les notifications") }
                     }
                     steps.forEachIndexed { index, name ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(
                                 if (index < stage) Ic.check else if (index == stage) Ic.dot else Ic.circle,
                                 contentDescription = null,
-                                tint = if (index <= stage) Blue else Grey,
+                                tint = if (index <= stage) Navy else Grey,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -873,13 +873,13 @@ fun ProgressScreen(model: AppModel, status: DownloadStatus, actions: Actions) {
                 if (status.state == "stopped" || status.state == "error") {
                     if (status.state == "error") Text(status.message, color = Danger, fontSize = 14.sp)
                     Button(onClick = actions.retry, modifier = Modifier.fillMaxWidth()) { Text("Réessayer et reprendre") }
-                    TextButton(onClick = actions.newDownload) { Text("Nouveau lien") }
+                    PdlLinkButton(onClick = actions.newDownload) { Text("Nouveau lien") }
                 }
             }
         }
         Text(
             "Tu peux quitter l'application : le téléchargement continue en arrière-plan.",
-            color = Sky,
+            color = InkSoft,
             fontSize = 13.sp
         )
     }

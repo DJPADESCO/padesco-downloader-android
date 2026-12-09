@@ -115,11 +115,13 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalDensity provides Density(base.density, scale)) {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Blue,
-                    onPrimary = Color.White,
+                    primary = Orange,
+                    onPrimary = Navy,
                     background = Navy,
                     surface = Navy,
-                    onSurface = Color.White
+                    onSurface = Color.White,
+                    surfaceVariant = Color(0xFF141B30),
+                    onSurfaceVariant = PageMist
                 )
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
@@ -664,10 +666,9 @@ fun App() {
         return
     }
 
-    if (model.screen == "home" && !model.analyzing) Backdrop()
     val full = model.screen in listOf("player", "watch", "photo", "sample", "web")
     AppDrawer(model, actions) {
-        Box(Modifier.fillMaxSize()) {
+        PageSkin(model, Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 if (!model.analyzing && model.screen !in listOf("player", "watch", "photo", "sample", "settings", "web")) {
                     UpdateBanner(model, status.state == "running", actions)
