@@ -412,6 +412,7 @@ fun App() {
 
     fun startJob(request: JobRequest) {
         model.lastRequest = request
+        model.url = ""
         model.interrupted = false
         model.message = ""
         DownloadState.flow.value = DownloadStatus("running", 0f, "Démarrage...")
@@ -436,6 +437,7 @@ fun App() {
             DownloadState.queue.value = DownloadState.queue.value + request
             JobStore.saveQueue(context, DownloadState.queue.value)
             Toast.makeText(context, "Ajouté à la file d'attente", Toast.LENGTH_SHORT).show()
+            model.url = ""
             model.screen = "home"
             return
         }
