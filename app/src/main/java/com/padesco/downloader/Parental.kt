@@ -2,6 +2,7 @@ package com.padesco.downloader
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -46,13 +47,16 @@ object Parental {
         prefs(context).edit()
             .putString("pin", "v2:" + salt + ":" + slow(salt, pin))
             .putInt("pinfails", 0)
-            .putLong("pinlock", 0L)
+            .putLong("pinlock", 0L).putLong("pinreal", 0L)
             .apply()
     }
 
     // Secondes restantes avant de pouvoir réessayer (0 si le code n'est pas verrouillé).
     fun lockedSeconds(context: Context): Long {
-        val left = prefs(context).getLong("pinlock", 0L) - System.currentTimeMillis()
+        val saved = prefs(context)
+        val real = saved.getLong("pinreal", 0L)
+        val at = saved.getLong("pinat", 0L)
+        val left = if (real > 0L && SystemClock.elapsedRealtime() >= at) real - SystemClock.elapsedRealtime() else saved.getLong("pinlock", 0L) - System.currentTimeMillis()
         return if (left > 0L) (left + 999L) / 1000L else 0L
     }
 
@@ -63,7 +67,7 @@ object Parental {
         if (stored.isEmpty()) return false
         if (matches(stored, pin)) {
             if (stored.startsWith("v2:")) {
-                saved.edit().putInt("pinfails", 0).putLong("pinlock", 0L).apply()
+                saved.edit().putInt("pinfails", 0).putLong("pinlock", 0L).putLong("pinreal", 0L).apply()
             } else {
                 set(context, pin)
             }
@@ -72,7 +76,7 @@ object Parental {
         val fails = saved.getInt("pinfails", 0) + 1
         if (fails >= MAX_TRIES) {
             val wait = 30000L * (1L shl minOf(fails - MAX_TRIES, 6))
-            saved.edit().putInt("pinfails", fails).putLong("pinlock", System.currentTimeMillis() + wait).apply()
+            saved.edit().putInt("pinfails", fails).putLong("pinlock", System.currentTimeMillis() + wait).putLong("pinreal", SystemClock.elapsedRealtime() + wait).putLong("pinat", SystemClock.elapsedRealtime()).apply()
         } else {
             saved.edit().putInt("pinfails", fails).apply()
         }
@@ -80,7 +84,114 @@ object Parental {
     }
 
     fun clear(context: Context) {
-        prefs(context).edit().remove("pin").remove("pinfails").remove("pinlock").apply()
+        prefs(context).edit().remove("pin").remove("pinfails").remove("pinlock").remove("pinreal").remove("pinat").remove("recq1").remove("recq2").remove("reca1").remove("reca2").remove("wipeat").remove("wipereal").apply()
+    }
+
+    val questions = listOf(
+        "Comment s'appelait ton premier animal ?",
+        "Dans quelle ville es-tu né(e) ?",
+        "Quel est le prénom de ton meilleur ami d'enfance ?",
+        "Comment s'appelait ton école primaire ?",
+        "Quel était ton surnom d'enfance ?"
+    )
+
+    private const val WIPE_WAIT = 86400000L
+
+    private fun clean(text: String): String =
+        java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).filter { it.isLetterOrDigit() }
+
+    private fun newSalt(): String {
+        val random = ByteArray(8)
+        SecureRandom().nextBytes(random)
+        return random.joinToString("") { "%02x".format(it) }
+    }
+
+    fun hasRecovery(context: Context): Boolean {
+        val saved = prefs(context)
+        return !saved.getString("reca1", "").isNullOrEmpty() && !saved.getString("reca2", "").isNullOrEmpty()
+    }
+
+    fun recoveryQuestions(context: Context): Pair<String, String> {
+        val saved = prefs(context)
+        return Pair(questions.getOrElse(saved.getInt("recq1", 0)) { "" }, questions.getOrElse(saved.getInt("recq2", 1)) { "" })
+    }
+
+    fun setRecovery(context: Context, first: Int, answer1: String, second: Int, answer2: String): Boolean {
+        val a1 = clean(answer1)
+        val a2 = clean(answer2)
+        if (first == second || first !in questions.indices || second !in questions.indices) return false
+        if (a1.length < 2 || a2.length < 2) return false
+        val s1 = newSalt()
+        val s2 = newSalt()
+        prefs(context).edit()
+            .putInt("recq1", first)
+            .putInt("recq2", second)
+            .putString("reca1", s1 + ":" + slow(s1, a1))
+            .putString("reca2", s2 + ":" + slow(s2, a2))
+            .apply()
+        return true
+    }
+
+    private fun failed(saved: android.content.SharedPreferences) {
+        val fails = saved.getInt("pinfails", 0) + 1
+        if (fails >= MAX_TRIES) {
+            val wait = 30000L * (1L shl minOf(fails - MAX_TRIES, 6))
+            saved.edit()
+                .putInt("pinfails", fails)
+                .putLong("pinlock", System.currentTimeMillis() + wait)
+                .putLong("pinreal", SystemClock.elapsedRealtime() + wait)
+                .putLong("pinat", SystemClock.elapsedRealtime())
+                .apply()
+        } else {
+            saved.edit().putInt("pinfails", fails).apply()
+        }
+    }
+
+    fun checkRecovery(context: Context, answer1: String, answer2: String): Boolean {
+        if (lockedSeconds(context) > 0L) return false
+        val saved = prefs(context)
+        val first = (saved.getString("reca1", "") ?: "").split(":")
+        val second = (saved.getString("reca2", "") ?: "").split(":")
+        val good = first.size == 2 && second.size == 2 &&
+            slow(first[0], clean(answer1)) == first[1] &&
+            slow(second[0], clean(answer2)) == second[1]
+        if (good) {
+            saved.edit().putInt("pinfails", 0).putLong("pinlock", 0L).putLong("pinreal", 0L).apply()
+            return true
+        }
+        failed(saved)
+        return false
+    }
+
+    fun requestWipe(context: Context) {
+        val saved = prefs(context)
+        if (saved.getLong("wipeat", 0L) > 0L) return
+        saved.edit().putLong("wipeat", System.currentTimeMillis()).putLong("wipereal", SystemClock.elapsedRealtime()).apply()
+    }
+
+    fun cancelWipe(context: Context) {
+        prefs(context).edit().remove("wipeat").remove("wipereal").apply()
+    }
+
+    fun wipeSeconds(context: Context): Long {
+        val saved = prefs(context)
+        val at = saved.getLong("wipeat", 0L)
+        if (at <= 0L) return -1L
+        val real = saved.getLong("wipereal", 0L)
+        val now = SystemClock.elapsedRealtime()
+        val passed = if (now >= real) now - real else System.currentTimeMillis() - at
+        val left = WIPE_WAIT - passed
+        return if (left > 0L) (left + 999L) / 1000L else 0L
+    }
+
+    fun wipeKids(context: Context) {
+        val edit = prefs(context).edit()
+        listOf(
+            "kids", "kidsage", "kidshidden", "kidsstrict", "kidssources", "kidswords", "kidsitems", "kidsplays", "kidsgamesoff",
+            "pin", "pinfails", "pinlock", "pinreal", "pinat", "recq1", "recq2", "reca1", "reca2", "wipeat", "wipereal"
+        ).forEach { edit.remove(it) }
+        edit.apply()
+        Kids.load(context)
     }
 
     fun blockedAddress(context: Context, address: String): Boolean {
