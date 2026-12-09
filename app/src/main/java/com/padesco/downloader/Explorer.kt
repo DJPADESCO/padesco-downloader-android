@@ -191,7 +191,7 @@ fun ExplorerScreen(model: AppModel) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                PdlLinkButton(onClick = {
                     val full = Explorer.resolve(context, address)
                     if (address.isNotBlank() && !full.startsWith(Explorer.engine(context).pattern)) {
                         favorites = Explorer.addFavorite(context, full)
@@ -202,7 +202,7 @@ fun ExplorerScreen(model: AppModel) {
                     }
                 }) { Text("Ajouter") }
             },
-            dismissButton = { TextButton(onClick = { adding = false }) { Text("Annuler") } }
+            dismissButton = { PdlLinkButton(onClick = { adding = false }) { Text("Annuler") } }
         )
     }
 
@@ -212,7 +212,7 @@ fun ExplorerScreen(model: AppModel) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuButton(model)
-            Text("Explorer", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Explorer", color = InkMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         OutlinedTextField(
             value = typed,
@@ -222,7 +222,7 @@ fun ExplorerScreen(model: AppModel) {
             shape = RoundedCornerShape(20.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { go() }),
-            leadingIcon = { Icon(Ic.globe, contentDescription = null, tint = Sky) },
+            leadingIcon = { Icon(Ic.globe, contentDescription = null, tint = InkSoft) },
             trailingIcon = {
                 Box(Modifier.padding(end = 6.dp)) {
                     if (typed.isEmpty()) Round(Ic.search, "Chercher", Blue) { go() } else Round(Ic.close, "Effacer") { typed = "" }
@@ -232,22 +232,22 @@ fun ExplorerScreen(model: AppModel) {
         )
         if (typed.isNotBlank()) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Blue).clickable { go() }.padding(14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Orange).clickable { go() }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Ic.search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(Ic.search, contentDescription = null, tint = Navy, modifier = Modifier.size(20.dp))
                 Text(
                     if (Explorer.resolve(context, typed).startsWith(engine.pattern)) "Chercher avec ${engine.name}" else "Ouvrir ce site",
-                    color = Color.White,
+                    color = Navy,
                     fontWeight = FontWeight.Bold
                 )
             }
         }
-        if (note.isNotEmpty()) Text(note, color = Alert, fontWeight = FontWeight.Bold)
+        if (note.isNotEmpty()) Text(note, color = InkAlert, fontWeight = FontWeight.Bold)
 
         Column(Modifier.tourTarget("explore.engines"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Moteur de recherche", color = Color.White, fontWeight = FontWeight.Bold)
+            Text("Moteur de recherche", color = InkMain, fontWeight = FontWeight.Bold)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Explorer.engines.forEach { item ->
                     FilterChip(
@@ -264,8 +264,8 @@ fun ExplorerScreen(model: AppModel) {
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Contenus adultes (18+)", color = Color.White, fontWeight = FontWeight.Bold)
-                Text(if (Adult.enabled) "Activés. Désactive-les ici à tout moment." else "Désactivés. Réservés aux majeurs.", color = Sky, fontSize = 13.sp)
+                Text("Contenus adultes (18+)", color = InkMain, fontWeight = FontWeight.Bold)
+                Text(if (Adult.enabled) "Activés. Désactive-les ici à tout moment." else "Désactivés. Réservés aux majeurs.", color = InkSoft, fontSize = 13.sp)
             }
             Switch(checked = Adult.enabled, onCheckedChange = {
                 note = ""
@@ -275,17 +275,17 @@ fun ExplorerScreen(model: AppModel) {
 
         Column(Modifier.tourTarget("explore.favs"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Favoris", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = { editing = !editing }) { Text(if (editing) "Terminé" else "Modifier", color = Sky) }
+                Text("Favoris", color = InkMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                PdlLinkButton(onClick = { editing = !editing }) { Text(if (editing) "Terminé" else "Modifier", color = InkMain) }
                 Round(Ic.plus, "Ajouter un favori", Blue) { adding = true }
             }
             if (favorites.isEmpty()) {
-                Text("Aucun favori. Touche + pour en ajouter.", color = Sky, fontSize = 14.sp)
+                Text("Aucun favori. Touche + pour en ajouter.", color = InkSoft, fontSize = 14.sp)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 favorites.forEach { site ->
                     Row(
-                        Modifier.clip(RoundedCornerShape(18.dp)).background(NavyLight)
+                        Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White)
                             .clickable {
                                 if (editing) favorites = Explorer.removeFavorite(context, site.url) else open(site.url, site.title)
                             }
@@ -293,11 +293,11 @@ fun ExplorerScreen(model: AppModel) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(Modifier.size(28.dp).background(Blue, CircleShape), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(28.dp).background(Navy, CircleShape), contentAlignment = Alignment.Center) {
                             Text(site.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
-                        Text(site.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (editing) Icon(Ic.close, contentDescription = "Retirer", tint = Alert, modifier = Modifier.size(18.dp))
+                        Text(site.title, color = InkMain, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (editing) Icon(Ic.close, contentDescription = "Retirer", tint = InkAlert, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -305,11 +305,11 @@ fun ExplorerScreen(model: AppModel) {
 
         if (history.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Récents", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = {
+                Text("Récents", color = InkMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                PdlLinkButton(onClick = {
                     Explorer.clearHistory(context)
                     history = emptyList()
-                }) { Text("Effacer", color = Sky) }
+                }) { Text("Effacer", color = InkMain) }
             }
             history.forEach { item ->
                 Row(
@@ -317,9 +317,9 @@ fun ExplorerScreen(model: AppModel) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Ic.search, contentDescription = null, tint = Sky, modifier = Modifier.size(20.dp))
-                    Text(item, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Icon(Ic.next, contentDescription = null, tint = Sky, modifier = Modifier.size(18.dp))
+                    Icon(Ic.search, contentDescription = null, tint = InkSoft, modifier = Modifier.size(20.dp))
+                    Text(item, color = InkMain, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Icon(Ic.next, contentDescription = null, tint = InkSoft, modifier = Modifier.size(18.dp))
                 }
             }
         }

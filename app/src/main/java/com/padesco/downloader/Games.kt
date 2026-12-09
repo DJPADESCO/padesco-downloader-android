@@ -42,18 +42,18 @@ fun GamesScreen(model: AppModel) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuButton(model)
-            Text("Jeux", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Jeux", color = InkMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         Column(
             Modifier.weight(1f).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
         ) {
-            Icon(Ic.gamepad, contentDescription = null, tint = Sky, modifier = Modifier.size(56.dp))
-            Text("Les jeux arrivent bientôt", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Icon(Ic.gamepad, contentDescription = null, tint = InkSoft, modifier = Modifier.size(56.dp))
+            Text("Les jeux arrivent bientôt", color = InkMain, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(
                 "Une bibliothèque de jeux jouables directement dans PDL est en préparation. Elle apparaîtra ici après une prochaine mise à jour.",
-                color = Sky,
+                color = InkSoft,
                 textAlign = TextAlign.Center
             )
         }

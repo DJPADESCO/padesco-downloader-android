@@ -261,9 +261,9 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                 FilterChip(selected = model.kind == value, onClick = { model.kind = value }, label = { Text(label, maxLines = 1, softWrap = false) })
             }
         }
-        if (model.searching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Sky, trackColor = NavyLight)
-        if (model.searchNote.isNotEmpty()) Text(model.searchNote, color = Alert)
-        if (model.sourceNote.isNotEmpty()) Text(model.sourceNote, color = Sky, fontSize = 13.sp)
+        if (model.searching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Orange, trackColor = InkTile)
+        if (model.searchNote.isNotEmpty()) Text(model.searchNote, color = InkAlert)
+        if (model.sourceNote.isNotEmpty()) Text(model.sourceNote, color = InkSoft, fontSize = 13.sp)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(shown) { hit ->
                 val favorite = model.faves.any { it.url == hit.url }
@@ -278,13 +278,13 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                 ) {
                     Thumbnail(hit.image, Modifier.width(140.dp).height(88.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(hit.title, color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(hit.note, color = Sky, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(hit.title, color = InkMain, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(hit.note, color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val line = hitStats(hit)
-                        if (line.isNotEmpty()) Text(line, color = Sky, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = { model.faves = Faves.toggle(context, hit) }) {
-                        Icon(if (favorite) Ic.starFull else Ic.star, contentDescription = "Favori", tint = if (favorite) Sky else Color.White)
+                        Icon(if (favorite) Ic.starFull else Ic.star, contentDescription = "Favori", tint = if (favorite) Orange else InkMain)
                     }
                 }
             }
@@ -294,13 +294,13 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("Voir aussi sur", color = Sky, fontSize = 13.sp, maxLines = 1, softWrap = false)
+            Text("Voir aussi sur", color = InkSoft, fontSize = 13.sp, maxLines = 1, softWrap = false)
             val words = URLEncoder.encode(model.query, "UTF-8")
             listOf(
                 "TikTok" to "https://www.tiktok.com/search?q=$words",
                 "Le web" to "https://duckduckgo.com/?q=$words"
             ).forEach { (label, address) ->
-                OutlinedButton(onClick = { model.openWeb(address) }) { Text(label, color = Color.White, maxLines = 1, softWrap = false) }
+                OutlinedButton(onClick = { model.openWeb(address) }) { Text(label, color = InkMain, maxLines = 1, softWrap = false) }
             }
         }
     }

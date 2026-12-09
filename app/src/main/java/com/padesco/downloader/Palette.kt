@@ -17,7 +17,7 @@ internal val PageMist = Color(0xFFAEB6CC)
 private val PageDeep = Color(0xFFE6ECF8)
 private val PageLine = Color(0xFFB8C3DD)
 
-private val LightPages = setOf("home", "result", "download", "me")
+private val LightPages = setOf("home", "result", "download", "me", "library", "settings", "privacy", "explore", "results", "games")
 
 private val LightScheme = lightColorScheme(
     primary = Orange,
@@ -31,7 +31,14 @@ private val LightScheme = lightColorScheme(
     surfaceVariant = PageDeep,
     onSurfaceVariant = Grey,
     outline = PageLine,
-    outlineVariant = PageDeep
+    outlineVariant = PageDeep,
+    secondaryContainer = Color(0xFFFFF1D6),
+    onSecondaryContainer = Navy,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = PageDeep
 )
 
 internal val InkMain: Color
