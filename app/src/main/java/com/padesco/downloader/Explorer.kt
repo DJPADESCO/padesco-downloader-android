@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -207,8 +208,8 @@ fun ExplorerScreen(model: AppModel) {
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuButton(model)
@@ -219,7 +220,7 @@ fun ExplorerScreen(model: AppModel) {
             onValueChange = { typed = it },
             placeholder = { Text("Chercher ou entrer une adresse", color = Grey) },
             singleLine = true,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(28.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { go() }),
             leadingIcon = { Icon(Ic.globe, contentDescription = null, tint = InkSoft) },
@@ -247,7 +248,7 @@ fun ExplorerScreen(model: AppModel) {
         if (note.isNotEmpty()) Text(note, color = InkAlert, fontWeight = FontWeight.Bold)
 
         Column(Modifier.tourTarget("explore.engines"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Moteur de recherche", color = InkMain, fontWeight = FontWeight.Bold)
+            Text("Moteur de recherche", color = InkMain, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Explorer.engines.forEach { item ->
                     FilterChip(
@@ -275,7 +276,7 @@ fun ExplorerScreen(model: AppModel) {
 
         Column(Modifier.tourTarget("explore.favs"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Favoris", color = InkMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Favoris", color = InkMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
                 PdlLinkButton(onClick = { editing = !editing }) { Text(if (editing) "Terminé" else "Modifier", color = InkMain) }
                 Round(Ic.plus, "Ajouter un favori", Orange, Navy) { adding = true }
             }
@@ -285,7 +286,7 @@ fun ExplorerScreen(model: AppModel) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 favorites.forEach { site ->
                     Row(
-                        Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White)
+                        Modifier.shadow(2.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Color.White)
                             .clickable {
                                 if (editing) favorites = Explorer.removeFavorite(context, site.url) else open(site.url, site.title)
                             }
@@ -305,7 +306,7 @@ fun ExplorerScreen(model: AppModel) {
 
         if (history.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Récents", color = InkMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Récents", color = InkMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
                 PdlLinkButton(onClick = {
                     Explorer.clearHistory(context)
                     history = emptyList()
@@ -313,7 +314,7 @@ fun ExplorerScreen(model: AppModel) {
             }
             history.forEach { item ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { open(Explorer.resolve(context, item), item) }.padding(vertical = 8.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { open(Explorer.resolve(context, item), item) }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {

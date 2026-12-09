@@ -269,7 +269,7 @@ object Discover {
 @Composable
 fun Shelf(title: String, hits: List<Hit>, model: AppModel, from: String = "home") {
     Text(title, color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(hits) { hit ->
             Column(
                 Modifier.width(150.dp).clickable {
@@ -294,7 +294,7 @@ fun StatusNotice(model: AppModel) {
     val blocked = Status.info.blocked.contains(BuildConfig.VERSION_NAME)
     if (!Safe.on && !blocked) return
     Column(
-        Modifier.fillMaxWidth().background(InkTile, RoundedCornerShape(16.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().background(InkTile, RoundedCornerShape(16.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(

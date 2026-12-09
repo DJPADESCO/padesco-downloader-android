@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -49,8 +50,10 @@ private const val SHOW_SOURCES_SETTINGS = false
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    Text(title, color = InkMain, fontWeight = FontWeight.Bold)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White)) { content() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, color = InkMain, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Column(Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Color.White)) { content() }
+    }
 }
 
 @Composable
@@ -172,7 +175,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
     }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         TopBar("Réglages") { model.screen = "me" }
         Section("Téléchargement") {
@@ -365,7 +368,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
 fun PrivacyScreen(model: AppModel) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         TopBar("Confidentialité") { model.screen = "settings" }
         listOf(

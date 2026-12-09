@@ -262,7 +262,7 @@ fun HomeCards(model: AppModel, actions: Actions) {
                 Modifier
                     .weight(1f)
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(26.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(Brush.linearGradient(listOf(Navy, Color(0xFF1B2A5C))))
                     .clickable { model.screen = "explore" }
                     .padding(16.dp)
