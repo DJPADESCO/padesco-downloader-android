@@ -72,10 +72,15 @@ object ShortsGate {
     fun fail(context: Context, hit: Hit) {
         ban(context, hit.url)
         record(context, hit.source, false)
+        ShortsStats.add(hit.source, "failed")
+        ShortsStats.save(context)
     }
 
     suspend fun validate(context: Context, hit: Hit): Boolean {
-        if (isBad(context, hit.url)) return false
+        if (isBad(context, hit.url)) {
+            ShortsStats.add(hit.source, "filtered")
+            return false
+        }
         if (!Errors.online(context)) return true
         var definitive = false
         val good = withTimeoutOrNull(TIMEOUT_MS) {
@@ -100,6 +105,8 @@ object ShortsGate {
             }
         } ?: false
         record(context, hit.source, good)
+        ShortsStats.add(hit.source, if (good) "valid" else "invalid")
+        ShortsStats.save(context)
         if (!good && definitive) ban(context, hit.url)
         return good
     }

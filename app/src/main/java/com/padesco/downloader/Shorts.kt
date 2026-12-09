@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -160,6 +163,9 @@ object ShortsFeed {
                     active = batch.active
                     if (active == 0) break
                     val usable = batch.hits.filter { !Parental.blockedHit(context, it.url, it.title) && seen.add(it.url) }
+                    val kept = usable.map { it.url }.toHashSet()
+                    batch.hits.filter { it.url !in kept }.forEach { ShortsStats.add(it.source, "filtered") }
+                    ShortsStats.save(context)
                     val split = usable.partition { !ShortsMemory.hasSeen(context, it.url) }
                     spare.addAll(split.second)
                     pending.addAll(rank(context, split.first, weak))
@@ -267,6 +273,7 @@ fun ShortsScreen(model: AppModel) {
     val prefs = remember { context.getSharedPreferences("padesco", Context.MODE_PRIVATE) }
     var muted by remember { mutableStateOf(ShortsFeed.soundOff ?: prefs.getBoolean("shortsmute", false)) }
     val list = ShortsFeed.list
+    var report by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { if (ShortsFeed.list.isEmpty()) ShortsFeed.load(context, false) }
 
     Box(Modifier.fillMaxSize().background(Color.Black).tourTarget("shorts.pager")) {
@@ -334,8 +341,27 @@ fun ShortsScreen(model: AppModel) {
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MenuButton(model)
-            Text("Shorts", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Shorts", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { report = ShortsStats.report(context) })
         }
+    }
+    report?.let { text ->
+        AlertDialog(
+            onDismissRequest = { report = null },
+            title = { Text("Sources des Shorts") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(text) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "PDL Shorts\n\n" + text)
+                    context.startActivity(Intent.createChooser(send, "Partager"))
+                }) { Text("Partager") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    ShortsStats.reset(context)
+                    report = ShortsStats.report(context)
+                }) { Text("Remettre à zéro") }
+            }
+        )
     }
 }
 
@@ -518,7 +544,11 @@ private fun ShortPlayer(hit: Hit, source: ShortSource, muted: Boolean, loop: Boo
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 loading = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
-                if (state == Player.STATE_READY && watch.startedAt == 0L) watch.startedAt = android.os.SystemClock.elapsedRealtime()
+                if (state == Player.STATE_READY && watch.startedAt == 0L) {
+                    watch.startedAt = android.os.SystemClock.elapsedRealtime()
+                    ShortsStats.add(hit.source, "played")
+                    ShortsStats.save(context)
+                }
                 if (state == Player.STATE_ENDED) {
                     watch.completed = true
                     onEnded()
