@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,10 +57,10 @@ object Tour {
     val home = Def(
         "home", "Accueil", "home",
         listOf(
-            Step("home.menu", "Menu", "Touche ☰ pour ouvrir le menu : Mes fichiers, PDL Kids et Réglages."),
+            Step("home.menu", "Menu", "Touche ☰ pour ouvrir le menu et accéder à PDL Kids."),
             Step("home.url", "Coller un lien", "Colle un lien ou écris un titre ici, puis touche « Voir les formats » pour choisir quoi télécharger."),
             Step("home.explorer", "Explorer", "Explorer te permet de chercher et parcourir des sites Internet, avec tes sites favoris."),
-            Step("nav.bar", "Navigation", "En bas : Accueil, Téléchargements et Jeux. L'onglet actif est mis en avant.")
+            Step("nav.bar", "Navigation", "En bas : Accueil, Téléchargements, Jeux et Moi. L'onglet actif est mis en avant. « Moi » regroupe tes fichiers, tes réglages et tes favoris.")
         )
     )
 
@@ -83,7 +84,7 @@ object Tour {
     val news = Def(
         "news", "Nouveautés de la version", "home",
         listOf(
-            Step(null, "Nouvelle navigation", "Une barre flottante avec Accueil, Téléchargements et Jeux. Mes fichiers et Réglages sont dans le menu ☰."),
+            Step(null, "Nouvelle navigation", "Une barre flottante avec Accueil, Téléchargements, Jeux et Moi. Tes fichiers, tes réglages et tes favoris sont dans « Moi »."),
             Step(null, "Explorer", "Cherche et parcours des sites Internet, avec moteurs de recherche et favoris."),
             Step(null, "PDL Kids", "Un espace enfant séparé, avec contrôle parental, disponible dans le menu ☰.")
         )
@@ -164,7 +165,7 @@ fun TourHost() {
                 val topLeft = Offset(shown.left - margin, shown.top - margin)
                 val size = Size(shown.width + margin * 2, shown.height + margin * 2)
                 drawRoundRect(Color.Transparent, topLeft, size, CornerRadius(20.dp.toPx()), blendMode = BlendMode.Clear)
-                drawRoundRect(Sky, topLeft, size, CornerRadius(20.dp.toPx()), style = Stroke(2.dp.toPx()))
+                drawRoundRect(Orange, topLeft, size, CornerRadius(20.dp.toPx()), style = Stroke(2.dp.toPx()))
             }
         }
         Column(
@@ -182,9 +183,9 @@ fun TourHost() {
             Text(step.text, color = Navy, fontSize = 15.sp)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${Tour.index + 1} / ${def.steps.size}", color = Grey, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = { Tour.stop(context) }) { Text("Passer") }
-                if (Tour.index > 0) TextButton(onClick = { Tour.previous() }) { Text("Précédent") }
-                Button(onClick = { Tour.next(context) }) { Text(if (Tour.index + 1 >= def.steps.size) "Terminer" else "Suivant") }
+                TextButton(onClick = { Tour.stop(context) }, colors = ButtonDefaults.textButtonColors(contentColor = Navy)) { Text("Passer") }
+                if (Tour.index > 0) TextButton(onClick = { Tour.previous() }, colors = ButtonDefaults.textButtonColors(contentColor = Navy)) { Text("Précédent") }
+                Button(onClick = { Tour.next(context) }, colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Navy)) { Text(if (Tour.index + 1 >= def.steps.size) "Terminer" else "Suivant") }
             }
         }
     }
