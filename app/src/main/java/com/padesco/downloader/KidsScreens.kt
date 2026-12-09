@@ -97,6 +97,15 @@ fun KidsApp(model: AppModel) {
         if (Parental.on(context)) leaving = true else leave()
     }
 
+    fun wiped() {
+        leaving = false
+        asking = false
+        Playback.close()
+        Kids.watching = false
+        model.parental = false
+        model.screen = "home"
+    }
+
     fun open(hit: Hit, id: String, list: List<Hit>) {
         when (Kids.category(id).kind) {
             "image" -> image = hit
@@ -157,13 +166,13 @@ fun KidsApp(model: AppModel) {
     if (leaving) KidsPin({
         leaving = false
         leave()
-    }) { leaving = false }
+    }, { wiped() }) { leaving = false }
     if (asking) {
         val done = {
             asking = false
             parent = true
         }
-        if (Parental.on(context)) KidsPin(done) { asking = false } else KidsCreatePin(model, done) { asking = false }
+        if (Parental.on(context)) KidsPin(done, { wiped() }) { asking = false } else KidsCreatePin(model, done) { asking = false }
     }
 }
 
@@ -171,72 +180,84 @@ fun KidsApp(model: AppModel) {
 private fun KidsCreatePin(model: AppModel, onOk: () -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     var code by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text("Espace parent") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Réservé aux parents. Choisis un code à 4 chiffres : il protégera les réglages de PDL Kids et la sortie de l'espace enfant.")
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) code = it },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    visualTransformation = PasswordVisualTransformation()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (code.length == 4) {
-                    Parental.set(context, code)
-                    model.parental = true
-                    onOk()
+    var next by remember { mutableStateOf(false) }
+    if (next) {
+        RecoveryDialog(false, {
+            Parental.set(context, code)
+            model.parental = true
+            onOk()
+        }) { next = false }
+    } else {
+        AlertDialog(
+            onDismissRequest = onCancel,
+            title = { Text("Espace parent") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Réservé aux parents. Choisis un code à 4 chiffres : il protégera les réglages de PDL Kids et la sortie de l'espace enfant.")
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) code = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        visualTransformation = PasswordVisualTransformation()
+                    )
                 }
-            }) { Text("Créer le code") }
-        },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Annuler") } }
-    )
+            },
+            confirmButton = {
+                TextButton(onClick = { if (code.length == 4) next = true }) { Text("Suivant") }
+            },
+            dismissButton = { TextButton(onClick = onCancel) { Text("Annuler") } }
+        )
+    }
 }
 
 @Composable
-private fun KidsPin(onOk: () -> Unit, onCancel: () -> Unit) {
+private fun KidsPin(onOk: () -> Unit, onWiped: () -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     var code by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text("Espace parent") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Entre le code parental.")
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = {
-                        if (it.length <= 4 && it.all { c -> c.isDigit() }) code = it
-                        note = ""
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    visualTransformation = PasswordVisualTransformation()
-                )
-                if (note.isNotEmpty()) Text(note, color = Alert)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (code.length == 4) {
-                    if (Parental.check(context, code)) {
-                        onOk()
-                    } else {
-                        val wait = Parental.lockedSeconds(context)
-                        note = if (wait > 0L) "Trop d'essais. Réessaie dans $wait s." else "Code incorrect."
-                    }
+    var forgot by remember { mutableStateOf(false) }
+    var upgrade by remember { mutableStateOf(false) }
+    if (upgrade) {
+        RecoveryDialog(true, onOk, onOk)
+    } else if (forgot) {
+        ForgotDialog(onOk, onWiped) { forgot = false }
+    } else {
+        AlertDialog(
+            onDismissRequest = onCancel,
+            title = { Text("Espace parent") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Entre le code parental.")
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = {
+                            if (it.length <= 4 && it.all { c -> c.isDigit() }) code = it
+                            note = ""
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    if (note.isNotEmpty()) Text(note, color = Alert)
+                    TextButton(onClick = { forgot = true }) { Text("Code oublié ?") }
                 }
-            }) { Text("Valider") }
-        },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Annuler") } }
-    )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (code.length == 4) {
+                        if (Parental.check(context, code)) {
+                            if (Parental.hasRecovery(context)) onOk() else upgrade = true
+                        } else {
+                            val wait = Parental.lockedSeconds(context)
+                            note = if (wait > 0L) "Trop d'essais. Réessaie dans $wait s." else "Code incorrect."
+                        }
+                    }
+                }) { Text("Valider") }
+            },
+            dismissButton = { TextButton(onClick = onCancel) { Text("Annuler") } }
+        )
+    }
 }
 
 @Composable
@@ -348,6 +369,10 @@ private fun KidsHome(
         if (!Parental.on(context)) {
             Text("Parents : touchez le cadenas 🔒 pour créer votre code et régler PDL Kids.", color = Sky, fontSize = 13.sp)
         }
+        if (Parental.wipeSeconds(context) >= 0L) {
+            Text("Suppression des données demandée. Un parent peut l'annuler avec le cadenas 🔒.", color = KYellow, fontSize = 13.sp)
+        }
+
         Text("Choisis ce que tu veux", color = KYellow, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         val games = KidsGames.visible()
         if (games.isNotEmpty()) {
@@ -722,6 +747,33 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
             Round(Ic.back, "Retour", KCard) { onBack() }
             Text("Espace parent", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
+        var recovery by remember { mutableStateOf(Parental.hasRecovery(context)) }
+        var adding by remember { mutableStateOf(false) }
+        var wipeLeft by remember { mutableStateOf(Parental.wipeSeconds(context)) }
+        if (wipeLeft >= 0L) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KCard).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Suppression des données demandée", color = KYellow, fontWeight = FontWeight.Bold)
+                Text("Quelqu'un a demandé la suppression des données de PDL Kids (code, questions, réglages). Annule si ce n'était pas toi.", color = Color.White, fontSize = 13.sp)
+                TextButton(onClick = {
+                    Parental.cancelWipe(context)
+                    wipeLeft = -1L
+                }) { Text("Annuler la demande", color = KYellow) }
+            }
+        }
+        if (!recovery) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KCard).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Questions de secours", color = KYellow, fontWeight = FontWeight.Bold)
+                Text("Ajoute 2 questions : elles permettent de créer un nouveau code si tu l'oublies.", color = Color.White, fontSize = 13.sp)
+                TextButton(onClick = { adding = true }) { Text("Ajouter maintenant", color = KYellow) }
+            }
+        }
+        if (adding) {
+            RecoveryDialog(false, {
+                adding = false
+                recovery = true
+            }) { adding = false }
+        }
+
         ParentTitle("Âge de l'enfant")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Kids.ages.forEachIndexed { index, label ->

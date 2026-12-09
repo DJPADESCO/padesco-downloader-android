@@ -115,13 +115,55 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             dismissButton = { PdlLinkButton(onClick = { jamendo = null }) { Text("Annuler") } }
         )
     }
-    if (ask.isNotEmpty()) {
+    var pending by remember { mutableStateOf("") }
+    var forgot by remember { mutableStateOf(false) }
+    var upgrade by remember { mutableStateOf(false) }
+    var changing by remember { mutableStateOf(false) }
+
+    fun closeAsk() {
+        ask = ""
+        code = ""
+        wrong = false
+    }
+
+    fun passed() {
+        when (ask) {
+            "kidsoff" -> {
+                Kids.disable(context)
+                if (!Parental.hasRecovery(context)) upgrade = true
+            }
+            "questions" -> changing = true
+            else -> {
+                Parental.clear(context)
+                model.parental = false
+                Kids.disable(context)
+            }
+        }
+        closeAsk()
+    }
+
+    if (pending.isNotEmpty()) {
+        RecoveryDialog(false, {
+            Parental.set(context, pending)
+            model.parental = true
+            pending = ""
+        }) { pending = "" }
+    }
+    if (upgrade) RecoveryDialog(true, { upgrade = false }) { upgrade = false }
+    if (changing) RecoveryDialog(false, { changing = false }) { changing = false }
+    if (forgot) {
+        ForgotDialog({
+            forgot = false
+            passed()
+        }, {
+            forgot = false
+            closeAsk()
+            model.parental = false
+        }) { forgot = false }
+    }
+    if (ask.isNotEmpty() && !forgot) {
         AlertDialog(
-            onDismissRequest = {
-                ask = ""
-                code = ""
-                wrong = false
-            },
+            onDismissRequest = { closeAsk() },
             title = { Text(if (ask == "set") "Choisis un code à 4 chiffres" else "Entre ton code") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -136,41 +178,26 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                         visualTransformation = PasswordVisualTransformation()
                     )
                     if (wrong) Text(if (lockNote.isNotEmpty()) lockNote else "Code incorrect.", color = InkAlert)
+                    if (ask != "set") PdlLinkButton(onClick = { forgot = true }) { Text("Code oublié ?") }
                 }
             },
             confirmButton = {
                 PdlLinkButton(onClick = {
                     if (code.length == 4) {
                         if (ask == "set") {
-                            Parental.set(context, code)
-                            model.parental = true
-                            ask = ""
-                            code = ""
+                            pending = code
+                            closeAsk()
                         } else if (Parental.check(context, code)) {
-                            if (ask == "kidsoff") {
-                                Kids.disable(context)
-                            } else {
-                                Parental.clear(context)
-                                model.parental = false
-                                Kids.disable(context)
-                            }
-                            ask = ""
-                            code = ""
+                            passed()
                         } else {
                             wrong = true
                             val wait = Parental.lockedSeconds(context)
                             lockNote = if (wait > 0L) "Trop d'essais. Réessaie dans $wait s." else ""
                         }
                     }
-                }) { Text("Valider") }
+                }) { Text(if (ask == "set") "Suivant" else "Valider") }
             },
-            dismissButton = {
-                PdlLinkButton(onClick = {
-                    ask = ""
-                    code = ""
-                    wrong = false
-                }) { Text("Annuler") }
-            }
+            dismissButton = { PdlLinkButton(onClick = { closeAsk() }) { Text("Annuler") } }
         )
     }
     Column(
@@ -213,6 +240,14 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 if (model.parental) "Activé. Protège la sortie de PDL Kids. Un code est demandé pour l'enlever." else "Choisis un code à 4 chiffres pour protéger PDL Kids."
             ) {
                 Switch(checked = model.parental, onCheckedChange = { ask = if (it) "set" else "unset" })
+            }
+            if (model.parental) {
+                Line(
+                    Ic.lock,
+                    "Questions de secours",
+                    if (Parental.hasRecovery(context)) "Ajoutées. Touche pour les changer (code demandé)." else "Pas encore ajoutées. Elles servent si tu oublies le code.",
+                    onClick = { ask = "questions" }
+                )
             }
             Line(
                 Ic.lock,
