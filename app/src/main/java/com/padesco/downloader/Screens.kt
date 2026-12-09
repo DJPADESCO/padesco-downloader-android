@@ -453,7 +453,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             trailingIcon = {
                 Box(Modifier.padding(end = 6.dp)) {
                     if (model.url.isEmpty()) {
-                        Round(Ic.paste, "Coller", Blue) { actions.paste() }
+                        Round(Ic.paste, "Coller", Orange, Navy) { actions.paste() }
                     } else {
                         Round(Ic.close, "Effacer") { model.url = "" }
                     }

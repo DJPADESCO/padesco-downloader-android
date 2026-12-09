@@ -398,7 +398,7 @@ fun MiniPlayer(onOpen: () -> Unit) {
     val context = LocalContext.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).clip(RoundedCornerShape(18.dp))
-            .background(Blue).clickable { onOpen() }.padding(horizontal = 12.dp, vertical = 4.dp),
+            .background(Navy).clickable { onOpen() }.padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(Playback.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

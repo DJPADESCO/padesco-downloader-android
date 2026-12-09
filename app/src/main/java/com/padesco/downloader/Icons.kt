@@ -114,7 +114,7 @@ object Ic {
 }
 
 @Composable
-fun Round(icon: ImageVector, description: String, background: Color = NavyLight, tint: Color = Color.White, onClick: () -> Unit) {
+fun Round(icon: ImageVector, description: String, background: Color = RoundFill, tint: Color = Color.White, onClick: () -> Unit) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).background(background).clickable { onClick() },
         contentAlignment = Alignment.Center
