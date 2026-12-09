@@ -126,21 +126,6 @@ object Tube {
         return null
     }
 
-    fun pair(url: String, maxHeight: Int): ShortSource? = try {
-        init()
-        val info = StreamInfo.getInfo(url)
-        val progressive = info.videoStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-        val video = progressive.filter { it.height <= maxHeight }.maxByOrNull { it.height }?.content
-            ?: info.hlsUrl?.takeIf { it.isNotEmpty() }
-            ?: progressive.minByOrNull { it.height }?.content
-        val audio = info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }.maxByOrNull { it.averageBitrate }?.content
-        video?.let { ShortSource(it, audio) }
-    } catch (e: Exception) {
-        null
-    } catch (e: LinkageError) {
-        null
-    }
-
     fun pick(url: String, strategy: Int, maxHeight: Int): ShortSource? = try {
         init()
         val info = StreamInfo.getInfo(url)

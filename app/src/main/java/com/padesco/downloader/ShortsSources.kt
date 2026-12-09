@@ -156,8 +156,6 @@ object ShortsSources {
                 }
             }
         }.awaitAll().filterNotNull()
-        ShortsStats.add("YouTube", "found", items.size)
-        ShortsStats.add("YouTube", "shorts", flagged.size + checked.size)
         (flagged + checked).map { item ->
             val address = youtubeId(item.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: item.url
             Hit(
@@ -199,8 +197,6 @@ object ShortsSources {
                 )
             )
         }
-        ShortsStats.add("Dailymotion", "found", list.length())
-        ShortsStats.add("Dailymotion", "shorts", out.size)
         out
     }
 
@@ -243,8 +239,6 @@ object ShortsSources {
                     )
                 )
             }
-            ShortsStats.add("PeerTube", "found", data.length())
-            ShortsStats.add("PeerTube", "shorts", out.size)
             out
         }
     }

@@ -22,9 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -84,7 +81,7 @@ object ShortsFeed {
     private val pending = ArrayList<Hit>()
     private val hints = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val warmed = HashSet<String>()
-    private val streams = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ShortSource>>()
+    private val streams = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
 
     fun saving(context: Context): Boolean = context.getSharedPreferences("padesco", Context.MODE_PRIVATE).getBoolean("shortsdata", true)
 
@@ -163,9 +160,6 @@ object ShortsFeed {
                     active = batch.active
                     if (active == 0) break
                     val usable = batch.hits.filter { !Parental.blockedHit(context, it.url, it.title) && seen.add(it.url) }
-                    val kept = usable.map { it.url }.toHashSet()
-                    batch.hits.filter { it.url !in kept }.forEach { ShortsStats.add(it.source, "filtered") }
-                    ShortsStats.save(context)
                     val split = usable.partition { !ShortsMemory.hasSeen(context, it.url) }
                     spare.addAll(split.second)
                     pending.addAll(rank(context, split.first, weak))
@@ -190,7 +184,7 @@ object ShortsFeed {
         }
     }
 
-    private fun cached(url: String): ShortSource? {
+    private fun cached(url: String): String? {
         val entry = streams[url] ?: return null
         if (System.currentTimeMillis() - entry.first > 1200000L) {
             streams.remove(url)
@@ -199,13 +193,10 @@ object ShortsFeed {
         return entry.second
     }
 
-    suspend fun resolve(context: Context, hit: Hit): ShortSource? {
+    suspend fun resolve(context: Context, hit: Hit): String? {
         cached(hit.url)?.let { return it }
         val limit = if (saving(context)) 360 else 720
-        val found = withContext(Dispatchers.IO) {
-            val both = if (hit.source == "PeerTube" && !Sources.disabled(hit.source)) Tube.pair(hit.url, limit) else null
-            both ?: Finder.stream(hit, limit)?.let { ShortSource(it) }
-        }
+        val found = withContext(Dispatchers.IO) { Finder.stream(hit, limit) }
         if (found != null) {
             if (streams.size > 30) streams.clear()
             streams[hit.url] = System.currentTimeMillis() to found
@@ -253,10 +244,8 @@ object ShortsFeed {
         try {
             val address = resolve(context, hit) ?: return
             if (saving(context) && metered(context)) return
-            for (part in listOfNotNull(address.video, address.audio)) {
-                val first = synchronized(warmed) { warmed.add(part) }
-                if (first) withContext(Dispatchers.IO) { ShortsCache.warm(context, part) }
-            }
+            val first = synchronized(warmed) { warmed.add(address) }
+            if (first) withContext(Dispatchers.IO) { ShortsCache.warm(context, address) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -273,7 +262,6 @@ fun ShortsScreen(model: AppModel) {
     val prefs = remember { context.getSharedPreferences("padesco", Context.MODE_PRIVATE) }
     var muted by remember { mutableStateOf(ShortsFeed.soundOff ?: prefs.getBoolean("shortsmute", false)) }
     val list = ShortsFeed.list
-    var report by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { if (ShortsFeed.list.isEmpty()) ShortsFeed.load(context, false) }
 
     Box(Modifier.fillMaxSize().background(Color.Black).tourTarget("shorts.pager")) {
@@ -296,18 +284,13 @@ fun ShortsScreen(model: AppModel) {
             val pager = rememberPagerState(initialPage = ShortsFeed.position.coerceIn(0, list.size - 1)) { list.size }
             LaunchedEffect(pager.currentPage) { ShortsFeed.position = pager.currentPage }
             LaunchedEffect(pager.currentPage, list.size) {
-                if (!ShortsFeed.loading && ShortsFeed.list.size - pager.currentPage <= 8) {
-                    scope.launch {
-                        var tries = 0
-                        while (ShortsFeed.list.size - ShortsFeed.position <= 8 && tries < 3) {
-                            val before = ShortsFeed.list.size
-                            ShortsFeed.load(context, true)
-                            if (ShortsFeed.list.size == before) {
-                                tries += 1
-                                delay(3000)
-                            }
-                        }
-                    }
+                var tries = 0
+                while (pager.currentPage >= ShortsFeed.list.size - 3 && tries < 3) {
+                    val before = ShortsFeed.list.size
+                    ShortsFeed.load(context, true)
+                    if (ShortsFeed.list.size > before) break
+                    tries += 1
+                    delay(3000)
                 }
             }
             LaunchedEffect(pager.currentPage, list.size) {
@@ -341,27 +324,16 @@ fun ShortsScreen(model: AppModel) {
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MenuButton(model)
-            Text("Shorts", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { report = ShortsStats.report(context) })
+            Text("Shorts", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
-    }
-    report?.let { text ->
-        AlertDialog(
-            onDismissRequest = { report = null },
-            title = { Text("Sources des Shorts") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(text) } },
-            confirmButton = {
-                TextButton(onClick = {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "PDL Shorts\n\n" + text)
-                    context.startActivity(Intent.createChooser(send, "Partager"))
-                }) { Text("Partager") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    ShortsStats.reset(context)
-                    report = ShortsStats.report(context)
-                }) { Text("Remettre à zéro") }
-            }
-        )
+        if (ShortsFeed.notice.isNotEmpty()) {
+            Text(
+                ShortsFeed.notice,
+                color = Sky,
+                fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 14.dp, top = 58.dp, end = 14.dp)
+            )
+        }
     }
 }
 
@@ -390,7 +362,7 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
                         it.second
                     }
                 } else {
-                    ShortsFeed.resolve(context, hit)
+                    ShortsFeed.resolve(context, hit)?.let { ShortSource(it) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -544,11 +516,7 @@ private fun ShortPlayer(hit: Hit, source: ShortSource, muted: Boolean, loop: Boo
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 loading = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
-                if (state == Player.STATE_READY && watch.startedAt == 0L) {
-                    watch.startedAt = android.os.SystemClock.elapsedRealtime()
-                    ShortsStats.add(hit.source, "played")
-                    ShortsStats.save(context)
-                }
+                if (state == Player.STATE_READY && watch.startedAt == 0L) watch.startedAt = android.os.SystemClock.elapsedRealtime()
                 if (state == Player.STATE_ENDED) {
                     watch.completed = true
                     onEnded()
