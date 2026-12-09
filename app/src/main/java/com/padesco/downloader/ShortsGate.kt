@@ -85,7 +85,7 @@ object ShortsGate {
                     definitive = true
                     false
                 } else {
-                    withContext(Dispatchers.IO) { Sources.probe(address) }
+                    withContext(Dispatchers.IO) { Sources.probe(address.video) }
                     true
                 }
             } catch (e: CancellationException) {

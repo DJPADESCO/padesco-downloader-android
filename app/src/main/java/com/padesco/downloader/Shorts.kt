@@ -81,7 +81,7 @@ object ShortsFeed {
     private val pending = ArrayList<Hit>()
     private val hints = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val warmed = HashSet<String>()
-    private val streams = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+    private val streams = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ShortSource>>()
 
     fun saving(context: Context): Boolean = context.getSharedPreferences("padesco", Context.MODE_PRIVATE).getBoolean("shortsdata", true)
 
@@ -184,7 +184,7 @@ object ShortsFeed {
         }
     }
 
-    private fun cached(url: String): String? {
+    private fun cached(url: String): ShortSource? {
         val entry = streams[url] ?: return null
         if (System.currentTimeMillis() - entry.first > 1200000L) {
             streams.remove(url)
@@ -193,10 +193,13 @@ object ShortsFeed {
         return entry.second
     }
 
-    suspend fun resolve(context: Context, hit: Hit): String? {
+    suspend fun resolve(context: Context, hit: Hit): ShortSource? {
         cached(hit.url)?.let { return it }
         val limit = if (saving(context)) 360 else 720
-        val found = withContext(Dispatchers.IO) { Finder.stream(hit, limit) }
+        val found = withContext(Dispatchers.IO) {
+            val both = if (hit.source == "PeerTube" && !Sources.disabled(hit.source)) Tube.pair(hit.url, limit) else null
+            both ?: Finder.stream(hit, limit)?.let { ShortSource(it) }
+        }
         if (found != null) {
             if (streams.size > 30) streams.clear()
             streams[hit.url] = System.currentTimeMillis() to found
@@ -244,8 +247,10 @@ object ShortsFeed {
         try {
             val address = resolve(context, hit) ?: return
             if (saving(context) && metered(context)) return
-            val first = synchronized(warmed) { warmed.add(address) }
-            if (first) withContext(Dispatchers.IO) { ShortsCache.warm(context, address) }
+            for (part in listOfNotNull(address.video, address.audio)) {
+                val first = synchronized(warmed) { warmed.add(part) }
+                if (first) withContext(Dispatchers.IO) { ShortsCache.warm(context, part) }
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -362,7 +367,7 @@ private fun ShortPage(hit: Hit, active: Boolean, muted: Boolean, model: AppModel
                         it.second
                     }
                 } else {
-                    ShortsFeed.resolve(context, hit)?.let { ShortSource(it) }
+                    ShortsFeed.resolve(context, hit)
                 }
             } catch (e: CancellationException) {
                 throw e
