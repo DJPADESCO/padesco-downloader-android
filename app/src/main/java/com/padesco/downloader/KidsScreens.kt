@@ -72,6 +72,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -104,7 +105,13 @@ fun KidsApp(model: AppModel) {
     var query by remember { mutableStateOf("") }
     var book by remember { mutableStateOf<Hit?>(null) }
     var image by remember { mutableStateOf<Hit?>(null) }
-    var shorts by remember { mutableStateOf<Pair<List<Hit>, Int>?>(null) }
+    remember {
+        KidsTime.load(context)
+        KidsSound.load(context)
+    }
+    var intro by rememberSaveable { mutableStateOf(!KidsTime.over) }
+    var timeAsk by remember { mutableStateOf(false) }
+    var extending by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     var parent by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf<KidsGame?>(null) }
@@ -133,9 +140,7 @@ fun KidsApp(model: AppModel) {
         when (Kids.category(id).kind) {
             "image" -> image = hit
             "book" -> book = hit
-            else -> if (id == "shorts") {
-                shorts = list to list.indexOf(hit).coerceAtLeast(0)
-            } else {
+            else -> {
                 Kids.notePlay(context, hit)
                 Playback.close()
                 Playback.playHit(context, hit)
@@ -146,31 +151,43 @@ fun KidsApp(model: AppModel) {
 
     BackHandler(enabled = true) {
         when {
+            KidsTime.over && !parent -> timeAsk = true
+            intro -> intro = false
             Kids.watching -> Kids.watching = false
             playing != null -> playing = null
             book != null -> book = null
             image != null -> image = null
-            shorts != null -> shorts = null
             parent -> parent = false
             page != "home" -> page = "home"
             else -> tryLeave()
         }
     }
 
+    KidsClock(!parent)
+    KidsMelodies(!intro && !KidsTime.over && !Kids.watching && !Playback.active && playing == null && !parent)
+    LaunchedEffect(KidsTime.over) {
+        if (KidsTime.over) {
+            Playback.close()
+            Kids.watching = false
+            playing = null
+            book = null
+            image = null
+        }
+    }
     val outer = MaterialTheme.colorScheme
     MaterialTheme(colorScheme = KidsScheme) {
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFBFE6FF), Color(0xFFE8F6FF), Color(0xFFFFF7E6))))) {
         Box(Modifier.weight(1f)) {
             val reading = book
             val picture = image
-            val feed = shorts
             when {
+                KidsTime.over && !parent -> KidsTimeUp { timeAsk = true }
+                intro -> KidsIntro { intro = false }
                 Kids.watching -> MaterialTheme(colorScheme = outer) { KidsWatch { Kids.watching = false } }
                 playing != null -> GamePlayer(playing!!.title, KidsGames.address(playing!!.id), KBg) { playing = null }
                 page == "games" -> KidsGamesScreen({ page = "home" }) { playing = it }
                 reading != null -> KidsReader(reading) { book = null }
                 picture != null -> KidsImage(picture) { image = null }
-                feed != null -> KidsShorts(feed.first, feed.second) { shorts = null }
                 parent -> KidsParent(model) { parent = false }
                 page == "cat" -> KidsCategoryScreen(category, { page = "home" }) { hit, list -> open(hit, category.id, list) }
                 page == "search" -> KidsSearch(query, { page = "home" }) { hit, id, list -> open(hit, id, list) }
@@ -188,6 +205,14 @@ fun KidsApp(model: AppModel) {
         }
         if (!Kids.watching && Playback.active) MaterialTheme(colorScheme = outer) { MiniPlayer { Kids.watching = true } }
     }
+    }
+    if (timeAsk) KidsPin({
+        timeAsk = false
+        extending = true
+    }, { wiped() }) { timeAsk = false }
+    if (extending) KidsExtend({ extending = false }) {
+        extending = false
+        leave()
     }
     if (leaving) KidsPin({
         leaving = false
@@ -296,7 +321,6 @@ private fun KidsBar(title: String, onBack: () -> Unit) {
 
 private fun kidsArt(id: String): Int = when (id) {
     "films" -> R.drawable.kids_films
-    "shorts" -> R.drawable.kids_shorts
     "music" -> R.drawable.kids_music
     "stories" -> R.drawable.kids_stories
     "images" -> R.drawable.kids_images
@@ -489,9 +513,6 @@ private fun KidsCategoryScreen(category: KidsCategory, onBack: () -> Unit, onOpe
     Column(Modifier.fillMaxSize()) {
         KidsBar(category.label, onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (category.id == "shorts" && all.isNotEmpty()) {
-                Button(onClick = { onOpen(all[0], all) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("▶ Lancer les shorts", fontSize = 17.sp) }
-            }
             if (approved.isNotEmpty()) {
                 Text("Validés par un parent", color = KInk, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 KidsList(category, approved, all, onOpen)
@@ -610,66 +631,6 @@ private fun KidsWatch(onBack: () -> Unit) {
     }
 }
 
-// Shorts verticaux : un seul lecteur actif à la fois, la page suivante s'ouvre à la fin de la vidéo.
-@Composable
-private fun KidsShorts(list: List<Hit>, start: Int, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val pager = rememberPagerState(initialPage = start.coerceIn(0, maxOf(list.size - 1, 0))) { list.size }
-    val scope = rememberCoroutineScope()
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            val hit = list[page]
-            val active = pager.currentPage == page
-            var address by remember(hit.url) { mutableStateOf<String?>(null) }
-            var problem by remember(hit.url) { mutableStateOf("") }
-            LaunchedEffect(active, hit.url) {
-                if (active && address == null && problem.isEmpty()) {
-                    var reason = ""
-                    val found = withContext(Dispatchers.IO) {
-                        try {
-                            Finder.stream(hit)
-                        } catch (e: Exception) {
-                            reason = Sources.sentence(hit.source, e)
-                            null
-                        } catch (e: LinkageError) {
-                            null
-                        }
-                    }
-                    if (found != null) {
-                        address = found
-                        Kids.notePlay(context, hit)
-                    } else {
-                        problem = if (reason.isNotEmpty()) reason else "Lecture impossible pour l'instant."
-                    }
-                }
-            }
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val ready = address
-                if (active && ready != null && problem.isEmpty()) {
-                    NativeVideo(ready, emptyMap(), onDone = {
-                        if (page + 1 < list.size) scope.launch { pager.animateScrollToPage(page + 1) }
-                    }) { problem = "Lecture impossible pour cette vidéo." }
-                } else {
-                    Thumbnail(hit.image, Modifier.fillMaxSize())
-                    if (problem.isNotEmpty()) {
-                        Text(problem, color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.background(Color(0xAA000000)).padding(12.dp))
-                    } else if (active) {
-                        CircularProgressIndicator(color = KInk)
-                    }
-                }
-                Text(
-                    hit.title,
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0x99000000)).padding(12.dp)
-                )
-            }
-        }
-        Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)) { Round(Ic.back, "Retour", Color(0x99000000)) { onBack() } }
-    }
-}
 
 @Composable
 private fun KidsImage(hit: Hit, onBack: () -> Unit) {
@@ -826,6 +787,7 @@ private fun KidsParent(model: AppModel, onBack: () -> Unit) {
             }) { adding = false }
         }
 
+        KidsExtraSettings()
         ParentTitle("Âge de l'enfant")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Kids.ages.forEachIndexed { index, label ->

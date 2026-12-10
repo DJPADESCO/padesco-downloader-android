@@ -70,15 +70,6 @@ object Kids {
             )
         ),
         KidsCategory(
-            "shorts", "Shorts", "📱", Color(0xFF8E4EC6), "video",
-            listOf("YouTube", "Dailymotion"),
-            listOf(
-                listOf("comptine courte", "animaux mignons"),
-                listOf("bricolage enfant", "expérience facile enfants"),
-                listOf("astuce science", "dessin facile")
-            )
-        ),
-        KidsCategory(
             "music", "Musique et comptines", "🎵", Color(0xFF30A46C), "any",
             listOf("YouTube", "SoundCloud", "Jamendo", "Audius", "Openverse", "Internet Archive", "Bandcamp"),
             listOf(
@@ -183,7 +174,7 @@ object Kids {
             o.optString("image").ifEmpty { null }, o.optString("embed", o.getString("url")),
             o.optBoolean("audio"), o.optString("source"), o.optLong("views", -1), o.optString("date"), o.optBoolean("watch")
         ),
-        o.optString("cat", "videos"),
+        o.optString("cat", "videos").let { if (it == "shorts") "videos" else it },
         o.optInt("age", 0).coerceIn(0, 2)
     )
 

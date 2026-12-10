@@ -192,11 +192,13 @@ object Parental {
     fun wipeKids(context: Context) {
         val edit = prefs(context).edit()
         listOf(
-            "kids", "kidsage", "kidshidden", "kidsstrict", "kidssources", "kidswords", "kidsitems", "kidsplays", "kidsgamesoff",
+            "kids", "kidsage", "kidshidden", "kidsstrict", "kidssources", "kidswords", "kidsitems", "kidsplays", "kidsgamesoff", "kidslimit", "kidsused", "kidsday", "kidsextra", "kidsmelodies",
             "pin", "pinfails", "pinlock", "pinreal", "pinat", "rect1", "rect2", "reca1", "reca2", "wipeat", "wipereal"
         ).forEach { edit.remove(it) }
         edit.apply()
         Kids.load(context)
+        KidsTime.load(context)
+        KidsSound.load(context)
     }
 
     fun blockedAddress(context: Context, address: String): Boolean {

@@ -62,7 +62,7 @@ object KidsFeed {
         val list = when (source) {
             "Gutenberg" -> books(query)
             "Openverse" -> if (category.kind == "image") images(query) else Extra.openverse(query, true)
-            "YouTube" -> if (category.id == "shorts") Tube.search("YouTube", query, 60L) else Tube.search("YouTube", query)
+            "YouTube" -> Tube.search("YouTube", query)
             else -> {
                 val search = Finder.sources.firstOrNull { it.first == source }?.second ?: return emptyList()
                 search(query)
