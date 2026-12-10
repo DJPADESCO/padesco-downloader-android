@@ -59,13 +59,13 @@ fun MeScreen(model: AppModel, actions: Actions) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Moi", color = InkMain, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        MeLine(Ic.folder, "Mes fichiers") { actions.files() }
-        MeLine(Ic.settings, "Réglages") { actions.settings() }
+        Rise(0) { MeLine(Ic.folder, "Mes fichiers") { actions.files() } }
+        Rise(1) { MeLine(Ic.settings, "Réglages") { actions.settings() } }
         Spacer(Modifier.height(4.dp))
         if (model.faves.isNotEmpty()) {
-            Shelf("Mes favoris", model.faves, model, "me")
+            Rise(2) { Shelf("Mes favoris", model.faves, model, "me") }
         } else {
-            Text("Tes favoris apparaîtront ici.", color = InkSoft, fontSize = 14.sp)
+            Rise(2) { Text("Tes favoris apparaîtront ici.", color = InkSoft, fontSize = 14.sp) }
         }
         Spacer(Modifier.height(8.dp))
         Text("Version " + BuildConfig.VERSION_NAME, color = InkSoft, fontSize = 12.sp)

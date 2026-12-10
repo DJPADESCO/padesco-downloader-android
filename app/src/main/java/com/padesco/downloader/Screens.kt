@@ -535,21 +535,23 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                 Text("Récents", color = InkMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
                 PdlLinkButton(onClick = actions.clearRecents) { Text("Effacer", color = InkMain) }
             }
-            model.recents.forEach { item ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { actions.recent(item.url) }.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(InkTile),
-                        contentAlignment = Alignment.Center
-                    ) { Icon(Ic.download, contentDescription = null, tint = InkSoft, modifier = Modifier.size(22.dp)) }
-                    Column(Modifier.weight(1f)) {
-                        Text(item.title, color = InkMain, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(siteName(item.url), color = InkSoft, fontSize = 13.sp)
+            model.recents.forEachIndexed { position, item ->
+                Rise(minOf(position, 6)) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { actions.recent(item.url) }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(InkTile),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Ic.download, contentDescription = null, tint = InkSoft, modifier = Modifier.size(22.dp)) }
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, color = InkMain, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(siteName(item.url), color = InkSoft, fontSize = 13.sp)
+                        }
+                        Icon(Ic.next, contentDescription = null, tint = InkSoft, modifier = Modifier.size(20.dp))
                     }
-                    Icon(Ic.next, contentDescription = null, tint = InkSoft, modifier = Modifier.size(20.dp))
                 }
             }
         }
