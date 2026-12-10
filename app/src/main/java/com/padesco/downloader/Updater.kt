@@ -25,7 +25,17 @@ object Updater {
     private const val PREVIEWS = "https://api.github.com/repos/DJPADESCO/padesco-downloader-android/releases?per_page=10"
 
     fun check(context: Context): Release? {
-        if (context.packageName.endsWith(".preview")) return viaPreview(context)
+        if (context.packageName.endsWith(".preview")) {
+            return try {
+                viaPreview(context)
+            } catch (first: Exception) {
+                try {
+                    viaPreviewWeb(context)
+                } catch (second: Exception) {
+                    throw IOException((first.message ?: first.javaClass.simpleName) + " / " + (second.message ?: second.javaClass.simpleName))
+                }
+            }
+        }
         return try {
             viaApi(context)
         } catch (first: Exception) {
@@ -142,6 +152,40 @@ object Updater {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun viaPreviewWeb(context: Context): Release? {
+        val connection = URL("$SITE.atom").openConnection() as HttpURLConnection
+        connection.connectTimeout = 10000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("User-Agent", "PDL/" + BuildConfig.VERSION_NAME)
+        val text = try {
+            if (connection.responseCode != 200) throw IOException("web " + connection.responseCode)
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+        val number = Regex("/releases/tag/test-(\\d+)").findAll(text).mapNotNull { it.groupValues[1].toIntOrNull() }.maxOrNull() ?: return null
+        val own = BuildConfig.VERSION_NAME.substringAfterLast('.').toIntOrNull() ?: 0
+        if (number <= own) return null
+        val base = "$SITE/download/test-$number/"
+        val fullUrl = base + "PDL-preview.apk"
+        val fullSize = reach(fullUrl)
+        if (fullSize < 0) throw IOException("web sans fichier")
+        var deltaUrl: String? = null
+        var deltaSize = 0L
+        try {
+            val installed = Delta.sha256(File(context.applicationInfo.sourceDir)).take(16)
+            val address = base + "$installed-arm64-v8a.delta"
+            val size = reach(address)
+            if (size >= 0) {
+                deltaUrl = address
+                deltaSize = size
+            }
+        } catch (e: Exception) {
+        }
+        val version = BuildConfig.VERSION_NAME.substringBeforeLast('.') + "." + number
+        return Release(version, fullUrl, fullSize, deltaUrl, deltaSize)
     }
 
     private fun viaApi(context: Context): Release? {
