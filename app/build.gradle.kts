@@ -12,8 +12,8 @@ android {
         applicationId = "com.padesco.downloader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 33
-        versionName = "0.20.1"
+        versionCode = 34
+        versionName = "0.21.0"
     }
 
     val keystore = System.getenv("KEYSTORE_FILE")
