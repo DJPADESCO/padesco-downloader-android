@@ -1,15 +1,19 @@
 package com.padesco.downloader
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -120,8 +124,18 @@ object Ic {
 
 @Composable
 fun Round(icon: ImageVector, description: String, background: Color = RoundFill, tint: Color = Color.White, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val scale = pressScale(source)
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(background).clickable { onClick() },
+        Modifier
+            .size(44.dp)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .clip(CircleShape)
+            .background(background)
+            .clickable(interactionSource = source, indication = LocalIndication.current) { onClick() },
         contentAlignment = Alignment.Center
     ) { Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(22.dp)) }
 }

@@ -21,7 +21,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,6 +80,20 @@ import kotlinx.coroutines.withContext
 
 private const val PIP_ACTION = "com.padesco.downloader.PIP"
 private const val PIP_CODE = "pdl_pip"
+
+private val TabOrder = listOf("home", "download", "games", "me")
+
+private fun screenTransition(from: String, to: String): ContentTransform {
+    val a = TabOrder.indexOf(from)
+    val b = TabOrder.indexOf(to)
+    val direction = when {
+        a >= 0 && b >= 0 -> if (b > a) 1 else -1
+        b >= 0 -> -1
+        else -> 1
+    }
+    return (fadeIn(tween(200)) + slideInHorizontally(tween(220)) { it / 12 * direction }) togetherWith
+        (fadeOut(tween(120)) + slideOutHorizontally(tween(220)) { -it / 12 * direction })
+}
 
 class MainActivity : ComponentActivity() {
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
@@ -287,6 +309,7 @@ fun App() {
     val status by DownloadState.flow.collectAsState()
     val freshInstall = remember { !context.getSharedPreferences("padesco", 0).getBoolean("guide", false) }
     val clip by ClipState.link.collectAsState()
+    val motion = remember { motionEnabled(context) }
     val power = context.getSystemService(PowerManager::class.java)
     val optimized = power != null && !power.isIgnoringBatteryOptimizations(context.packageName)
 
@@ -674,7 +697,13 @@ fun App() {
                     UpdateBanner(model, status.state == "running", actions)
                 }
                 Box(Modifier.weight(1f)) {
-                    Crossfade(if (model.analyzing) "analyze" else model.screen, label = "screen") { screen ->
+                    AnimatedContent(
+                        targetState = if (model.analyzing) "analyze" else model.screen,
+                        transitionSpec = {
+                            if (motion) screenTransition(initialState, targetState) else fadeIn(tween(90)) togetherWith fadeOut(tween(90))
+                        },
+                        label = "screen"
+                    ) { screen ->
                         when (screen) {
                             "analyze" -> AnalyzeScreen(model)
                             "result" -> ResultScreen(model, status, actions)
