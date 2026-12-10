@@ -93,6 +93,28 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
     var adultAsk by remember { mutableStateOf(false) }
     var adultNote by remember { mutableStateOf("") }
     if (adultAsk) AdultDialog { adultAsk = false }
+    var licenses by remember { mutableStateOf(false) }
+    if (licenses) {
+        AlertDialog(
+            onDismissRequest = { licenses = false },
+            title = { Text("Licences") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    listOf(
+                        "PDL" to "© 2026 Padesco Digital Studio. Logiciel libre sous licence GPL-3.0.",
+                        "Illustrations de PDL Kids" to "Fluent Emoji 3D, © Microsoft, licence MIT. Le texte de la licence est inclus dans l'application.",
+                        "Mélodies de PDL Kids" to "Mélodies de fond générées par intelligence artificielle."
+                    ).forEach { (name, text) ->
+                        Column {
+                            Text(name, fontWeight = FontWeight.Bold)
+                            Text(text, fontSize = 14.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = { PdlLinkButton(onClick = { licenses = false }) { Text("Fermer") } }
+        )
+    }
     var jamendo by remember { mutableStateOf<String?>(null) }
     jamendo?.let { value ->
         AlertDialog(
@@ -387,7 +409,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             Line(Ic.info, "Comment ça marche", onClick = { model.guide = true })
             Line(Ic.share, "Partager PDL", onClick = actions.shareApp)
             Line(Ic.shield, "Confidentialité", onClick = { model.screen = "privacy" })
-            Line(Ic.info, "PDL ${BuildConfig.VERSION_NAME}", "© 2026 Padesco Digital Studio · GPL-3.0")
+            Line(Ic.info, "PDL ${BuildConfig.VERSION_NAME}", "© 2026 Padesco Digital Studio · GPL-3.0 · Licences", onClick = { licenses = true })
         }
         Section("Informations légales") {
             Line(Ic.shield, "Politique de confidentialité", onClick = { model.openWeb("https://dj-padesco-site-officiel.vercel.app/pdl/privacy") })
