@@ -44,7 +44,7 @@ jobs:
             echo "::error::Release $TAG already exists, refusing to overwrite"
             exit 1
           fi
-          PREVIOUS="$(gh release list --exclude-drafts --limit 10 --json tagName --jq '.[].tagName' | grep -vx "$TAG" | head -n 1 || true)"
+          PREVIOUS="$(gh release list --exclude-drafts --limit 30 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease | not) | .tagName' | grep -vx "$TAG" | head -n 1 || true)"
           if [ -n "$PREVIOUS" ]; then
             PREV_CODE="$(gh api "repos/$GITHUB_REPOSITORY/contents/app/build.gradle.kts?ref=$PREVIOUS" --jq .content | base64 -d | sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' | head -n 1)"
             test -n "$PREV_CODE" || { echo "::error::versionCode of $PREVIOUS not found"; exit 1; }
@@ -99,7 +99,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          PREVIOUS="$(gh release list --exclude-drafts --limit 10 --json tagName --jq '.[].tagName' | grep -vx "$TAG" | head -n 1 || true)"
+          PREVIOUS="$(gh release list --exclude-drafts --limit 30 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease | not) | .tagName' | grep -vx "$TAG" | head -n 1 || true)"
           test -n "$PREVIOUS" || exit 0
           mkdir -p previous
           gh release download "$PREVIOUS" --dir previous --pattern 'PDL*'
