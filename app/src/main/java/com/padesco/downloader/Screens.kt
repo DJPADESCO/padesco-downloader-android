@@ -431,6 +431,8 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
     val canAnalyze = model.ready && !model.analyzing
     val scroll = rememberScrollState()
     val parallax = motionEnabled(LocalContext.current)
+    val appContext = LocalContext.current
+    val stoppedWhy = remember(model.interrupted) { if (model.interrupted) Stopped.why(appContext) else "" }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -497,7 +499,9 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
 
         if (model.interrupted) {
             Panel {
-                Text("Android a arrêté le téléchargement.", color = Navy, fontWeight = FontWeight.Bold)
+                Text("Le téléchargement s'est arrêté avant la fin.", color = Navy, fontWeight = FontWeight.Bold)
+                if (stoppedWhy.isNotEmpty()) Text(stoppedWhy, color = Navy, fontSize = 14.sp)
+                Text("Appuie sur Reprendre pour continuer là où il s'est arrêté.", color = Navy, fontSize = 14.sp)
                 if (optimized) {
                     Text(
                         "Désactive l'optimisation de la batterie pour PDL pour qu'il continue en arrière-plan.",

@@ -218,7 +218,7 @@ class DownloadService : Service() {
     private fun acquireWakeLock() {
         val power = getSystemService(POWER_SERVICE) as PowerManager
         wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "padesco:download").apply {
-            acquire(6 * 60 * 60 * 1000L)
+            acquire(24 * 60 * 60 * 1000L)
         }
     }
 
