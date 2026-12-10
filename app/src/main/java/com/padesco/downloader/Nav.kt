@@ -22,7 +22,14 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,8 +100,14 @@ fun FloatingBar(model: AppModel, downloading: Boolean, modifier: Modifier = Modi
     )
     val current = group(model.screen)
     val shape = RoundedCornerShape(30.dp)
+    val index = items.indexOfFirst { it.id == current }
+    val slot = animateFloatAsState(
+        if (index >= 0) index.toFloat() else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+        label = "slot"
+    )
     Box(modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(
+        BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
                 .height(68.dp)
@@ -102,48 +115,65 @@ fun FloatingBar(model: AppModel, downloading: Boolean, modifier: Modifier = Modi
                 .clip(shape)
                 .background(Navy)
                 .border(BorderStroke(1.dp, Color(0x33FFFFFF)), shape)
-                .padding(horizontal = 6.dp)
-                .tourTarget("nav.bar"),
-            verticalAlignment = Alignment.CenterVertically
+                .tourTarget("nav.bar")
         ) {
-            items.forEach { item ->
-                val chosen = current == item.id
-                val fill by animateColorAsState(if (chosen) Orange else Color.Transparent, label = "fill")
-                val tint by animateColorAsState(if (chosen) Navy else PageMist, label = "tint")
-                Column(
+            val slotWidth = (maxWidth - 12.dp) / items.size
+            if (index >= 0) {
+                Box(
                     Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(24.dp))
-                        .semantics {
-                            role = Role.Tab
-                            selected = chosen
-                            contentDescription = item.label
-                        }
-                        .clickable {
-                            if (model.screen != item.id) model.screen = item.id
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        Modifier.clip(RoundedCornerShape(16.dp)).background(fill).padding(horizontal = 18.dp, vertical = 4.dp)
+                        .offset { IntOffset((6.dp + slotWidth * slot.value + (slotWidth - 60.dp) / 2).roundToPx(), 11.dp.roundToPx()) }
+                        .size(width = 60.dp, height = 32.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Orange)
+                )
+            }
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val chosen = current == item.id
+                    val tint by animateColorAsState(if (chosen) Navy else PageMist, label = "tint")
+                    val source = remember { MutableInteractionSource() }
+                    val scale = pressScale(source, 0.9f)
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = scale.value
+                                scaleY = scale.value
+                            }
+                            .clip(RoundedCornerShape(24.dp))
+                            .semantics {
+                                role = Role.Tab
+                                selected = chosen
+                                contentDescription = item.label
+                            }
+                            .clickable(interactionSource = source, indication = LocalIndication.current) {
+                                if (model.screen != item.id) model.screen = item.id
+                            }
+                            .padding(top = 11.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Top
                     ) {
-                        Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-                        if (item.id == "download" && downloading) {
-                            Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(Color(0xFF38C172), CircleShape))
+                        Box(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+                            Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                            if (item.id == "download" && downloading) {
+                                Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(Color(0xFF38C172), CircleShape))
+                            }
                         }
+                        Text(
+                            item.label,
+                            color = tint,
+                            fontSize = 10.sp,
+                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
                     }
-                    Text(
-                        item.label,
-                        color = tint,
-                        fontSize = 10.sp,
-                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
                 }
             }
         }
@@ -221,13 +251,19 @@ private fun DrawerLine(icon: ImageVector, label: String, selected: Boolean, onCl
 fun HomeCards(model: AppModel, actions: Actions) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (Features.explorer) {
+            val source = remember { MutableInteractionSource() }
+            val scale = pressScale(source, 0.96f)
             Column(
                 Modifier
                     .weight(1f)
                     .aspectRatio(1f)
+                    .graphicsLayer {
+                        scaleX = scale.value
+                        scaleY = scale.value
+                    }
                     .clip(RoundedCornerShape(20.dp))
                     .background(Brush.linearGradient(listOf(Navy, Color(0xFF1B2A5C))))
-                    .clickable { model.screen = "explore" }
+                    .clickable(interactionSource = source, indication = LocalIndication.current) { model.screen = "explore" }
                     .padding(16.dp)
                     .tourTarget("home.explorer"),
                 verticalArrangement = Arrangement.SpaceBetween
