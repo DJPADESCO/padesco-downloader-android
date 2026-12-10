@@ -103,7 +103,15 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                     listOf(
                         "PDL" to "© 2026 Padesco Digital Studio. Logiciel libre sous licence GPL-3.0.",
                         "Illustrations de PDL Kids" to "Fluent Emoji 3D, © Microsoft, licence MIT. Le texte de la licence est inclus dans l'application.",
-                        "Mélodies de PDL Kids" to "Mélodies de fond générées par intelligence artificielle."
+                        "Mélodies de PDL Kids" to "Mélodies de fond générées par intelligence artificielle.",
+                        "NewPipeExtractor" to "Lecture des liens de vidéos et de musiques. Projet TeamNewPipe, licence GPL-3.0.",
+                        "youtubedl-android" to "Moteur de téléchargement. Projet de JunkFood02, d'après yausername, licence GPL-3.0.",
+                        "yt-dlp" to "Analyse et téléchargement des liens. Licence Unlicense (domaine public).",
+                        "FFmpeg" to "Conversion audio et vidéo. Licence LGPL 2.1 ou plus récente, ou GPL selon les options de compilation.",
+                        "aria2" to "Téléchargement en plusieurs parties. Licence GPL-2.0.",
+                        "AndroidX Media3, Jetpack Compose et AndroidX" to "Lecteur et interface. Google, licence Apache 2.0.",
+                        "Guava et Kotlin Coroutines" to "Outils de programmation. Licence Apache 2.0.",
+                        "Android desugar_jdk_libs" to "Compatibilité avec les anciens Android. Licence GPL-2.0 avec exception Classpath."
                     ).forEach { (name, text) ->
                         Column {
                             Text(name, fontWeight = FontWeight.Bold)
