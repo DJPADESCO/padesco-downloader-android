@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +53,20 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import java.net.URLEncoder
+
+private val CatchScheme = lightColorScheme(
+    primary = Orange,
+    onPrimary = Navy,
+    secondary = Navy,
+    onSecondary = Color.White,
+    background = PagePaper,
+    onBackground = Navy,
+    surface = PagePaper,
+    onSurface = Navy,
+    surfaceVariant = Color(0xFFE6ECF8),
+    onSurfaceVariant = Grey,
+    outline = Color(0xFFB8C3DD)
+)
 
 private val endings = listOf(".m3u8", ".mpd", ".mp4", ".webm", ".mp3", ".m4a")
 
@@ -79,6 +95,12 @@ private fun isVideoPage(address: String): Boolean {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Unit) {
+    MaterialTheme(colorScheme = CatchScheme) { CatchBody(model, onClose, onDownload) }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Unit) {
     val owner = LocalLifecycleOwner.current
     val ctx = LocalContext.current
     var view by remember { mutableStateOf<WebView?>(null) }
@@ -110,18 +132,18 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
     }
     BackHandler(enabled = back) { view?.goBack() }
 
-    Column(Modifier.fillMaxSize().background(Navy)) {
+    Column(Modifier.fillMaxSize().background(PagePaper)) {
         Row(
             Modifier.fillMaxWidth().padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Round(Ic.close, "Fermer") { onClose() }
+            Round(Ic.close, "Fermer", Navy, Color.White) { onClose() }
             OutlinedTextField(
                 value = typed,
                 onValueChange = { typed = it },
                 singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                textStyle = TextStyle(color = Navy, fontSize = 15.sp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = {
                     val text = typed.trim()
@@ -138,7 +160,7 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
                 }),
                 modifier = Modifier.weight(1f)
             )
-            Round(Ic.refresh, "Actualiser") { view?.reload() }
+            Round(Ic.refresh, "Actualiser", Navy, Color.White) { view?.reload() }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
@@ -203,9 +225,9 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val direct = isVideoPage(page)
             if (blocked) {
-                Text("Bloqué par le contrôle parental.", color = Alert)
+                Text("Bloqué par le contrôle parental.", color = InkAlert)
             } else if (locked) {
-                Text("Cette vidéo est protégée. PDL ne la télécharge pas.", color = Alert)
+                Text("Cette vidéo est protégée. PDL ne la télécharge pas.", color = InkAlert)
             } else if (direct || media.isNotEmpty()) {
                 if (open && !direct) {
                     LazyColumn(Modifier.heightIn(max = 220.dp)) {
@@ -213,10 +235,10 @@ fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Un
                             val uri = Uri.parse(address)
                             val name = uri.lastPathSegment ?: address
                             Column(Modifier.fillMaxWidth().clickable { onDownload(address) }.padding(vertical = 8.dp)) {
-                                Text(name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(name, color = InkMain, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     name.substringAfterLast('.').uppercase() + " · " + (uri.host ?: ""),
-                                    color = Sky,
+                                    color = InkSoft,
                                     fontSize = 12.sp,
                                     maxLines = 1
                                 )
