@@ -689,7 +689,7 @@ fun App() {
         return
     }
 
-    val full = model.screen in listOf("player", "watch", "photo", "sample", "web")
+    val full = model.screen in listOf("player", "watch", "photo", "sample", "web") || (model.screen == "games" && GameState.current != null)
     AppDrawer(model, actions) {
         PageSkin(model, Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
