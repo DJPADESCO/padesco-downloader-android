@@ -257,6 +257,7 @@ fun HomeCards(model: AppModel, actions: Actions) {
                 Modifier
                     .weight(1f)
                     .aspectRatio(1f)
+                    .rise(0)
                     .graphicsLayer {
                         scaleX = scale.value
                         scaleY = scale.value

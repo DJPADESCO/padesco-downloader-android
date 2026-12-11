@@ -311,9 +311,9 @@ fun DiscoverRows(model: AppModel) {
     StatusNotice(model)
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Features.discover) { if (Features.discover) Discover.load(context) }
-    if (Features.discover) Discover.rows.forEach { (title, hits) ->
+    if (Features.discover) Discover.rows.forEachIndexed { position, (title, hits) ->
         val shown = hits.filter { !Sources.disabled(it.source) }
-        if (shown.isNotEmpty()) Shelf(title, shown, model)
+        if (shown.isNotEmpty()) Rise(minOf(position, 5), 16.dp) { Shelf(title, shown, model) }
     }
 }
 

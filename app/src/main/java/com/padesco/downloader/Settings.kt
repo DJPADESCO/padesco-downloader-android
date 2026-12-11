@@ -104,6 +104,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                         "PDL" to "© 2026 Padesco Digital Studio. Logiciel libre sous licence GPL-3.0.",
                         "Illustrations de PDL Kids" to "Fluent Emoji 3D, © Microsoft, licence MIT. Le texte de la licence est inclus dans l'application.",
                         "Mélodies de PDL Kids" to "Mélodies de fond générées par intelligence artificielle.",
+                        "Voix de l'assistant" to "Voix générées par synthèse vocale.",
                         "NewPipeExtractor" to "Lecture des liens de vidéos et de musiques. Projet TeamNewPipe, licence GPL-3.0.",
                         "youtubedl-android" to "Moteur de téléchargement. Projet de JunkFood02, d'après yausername, licence GPL-3.0.",
                         "yt-dlp" to "Analyse et téléchargement des liens. Licence Unlicense (domaine public).",
@@ -121,6 +122,21 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 }
             },
             confirmButton = { PdlLinkButton(onClick = { licenses = false }) { Text("Fermer") } }
+        )
+    }
+    var contact by remember { mutableStateOf(false) }
+    if (contact) {
+        AlertDialog(
+            onDismissRequest = { contact = false },
+            title = { Text("Nous contacter") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Une question, un problème ou une idée ? Écris directement à DJ PADESCO. Ton message contient la version de PDL et le modèle de ton téléphone, pour l'aider à comprendre.", fontSize = 14.sp)
+                    PdlLinkButton(onClick = { Contact.whatsapp(context) }) { Text("WhatsApp : ${Contact.PHONE_SHOWN}") }
+                    PdlLinkButton(onClick = { Contact.email(context) }) { Text("E-mail : ${Contact.EMAIL}") }
+                }
+            },
+            confirmButton = { PdlLinkButton(onClick = { contact = false }) { Text("Fermer") } }
         )
     }
     var jamendo by remember { mutableStateOf<String?>(null) }
@@ -416,6 +432,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             }
             Line(Ic.info, "Comment ça marche", onClick = { model.guide = true })
             Line(Ic.share, "Partager PDL", onClick = actions.shareApp)
+            Line(Ic.info, "Envoyer un retour", "Écris à DJ PADESCO par WhatsApp ou e-mail", onClick = { contact = true })
             Line(Ic.shield, "Confidentialité", onClick = { model.screen = "privacy" })
             Line(Ic.info, "PDL ${BuildConfig.VERSION_NAME}", "© 2026 Padesco Digital Studio · GPL-3.0 · Licences", onClick = { licenses = true })
         }
@@ -443,6 +460,7 @@ fun PrivacyScreen(model: AppModel) {
             "Connexions" to "PDL contacte les sites des liens que tu analyses, YouTube, SoundCloud, Dailymotion, Bandcamp, Internet Archive, PeerTube (par Sepia Search), Wikimedia, les podcasts (annuaire iTunes d'Apple et sites des flux), Audius, NASA, Openverse et Jamendo quand tu fais une recherche, les sites que tu ouvres dans PDL, et GitHub pour les mises à jour de l'application et du moteur, les annonces et l'état des sources. Ces services voient ton adresse IP.",
             "Presse-papiers" to "Le lien copié est lu sur ton téléphone pour te proposer de l'analyser.",
             "PDL Kids" to "La liste des contenus validés par les parents, l'âge choisi et les mots bloqués restent sur ton téléphone. En mode Kids, PDL contacte les sources que le parent a choisies et Project Gutenberg (livres) pour afficher des contenus.",
+            "Contact" to "Si tu écris à DJ PADESCO par WhatsApp ou e-mail, ton message passe par ton application WhatsApp ou e-mail. Il contient la version de PDL, la version d'Android et le modèle de ton téléphone.",
             "Historique" to "Les liens récents sont gardés sur ton téléphone. Tu peux les effacer.",
             "Voix" to "Si la voix de secours est utilisée, elle passe par le moteur vocal de ton téléphone.",
             "Responsabilité" to "Télécharge seulement les contenus que tu as le droit de télécharger."

@@ -32,3 +32,19 @@ fun Rise(index: Int, gap: Dp = 12.dp, content: @Composable () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(gap)
     ) { content() }
 }
+
+@Composable
+fun Modifier.rise(index: Int): Modifier {
+    val motion = motionEnabled(LocalContext.current)
+    val shown = remember { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (motion) {
+            delay(index * 60L)
+            shown.animateTo(1f, tween(320))
+        }
+    }
+    return graphicsLayer {
+        alpha = shown.value
+        translationY = (1f - shown.value) * 48f
+    }
+}
