@@ -193,7 +193,7 @@ object Direct {
         folder.mkdirs()
         if ((Engine.parts || forceSplit) && !File(folder, "$name.part").exists()) {
             val total = splittable(source, headers)
-            if (total > 4L * 1024 * 1024) return segmented(source, folder, name, total, headers, shouldStop, onProgress)
+            if (total > (if (forceSplit) 256L * 1024 else 4L * 1024 * 1024)) return segmented(source, folder, name, total, headers, shouldStop, onProgress)
         }
         val part = File(folder, "$name.part")
         val offset = if (part.exists()) part.length() else 0L

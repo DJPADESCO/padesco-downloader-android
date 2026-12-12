@@ -23,10 +23,11 @@ object Fast {
 
     private fun ffmpeg(context: Context, args: List<String>) {
         val binary = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
-        val libs = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+        val packages = File(context.noBackupFilesDir, "youtubedl-android/packages")
+        val libs = listOf("python", "ffmpeg", "aria2c").joinToString(":") { File(packages, "$it/usr/lib").absolutePath }
         val builder = ProcessBuilder(listOf(binary.absolutePath) + args)
         builder.redirectErrorStream(true)
-        builder.environment()["LD_LIBRARY_PATH"] = libs.absolutePath
+        builder.environment()["LD_LIBRARY_PATH"] = libs
         val process = builder.start()
         val output = process.inputStream.bufferedReader().use { it.readText() }
         val code = process.waitFor()
