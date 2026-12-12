@@ -35,9 +35,11 @@ object Engine {
     fun ensureInit(context: Context) {
         if (ready) return
         val app = context.applicationContext
+        Trace.mark("Moteur : demarrage")
         YoutubeDL.getInstance().init(app)
         FFmpeg.getInstance().init(app)
         Aria2c.getInstance().init(app)
+        Trace.mark("Moteur : pret")
         cacheFolder = app.cacheDir
         ready = true
     }
@@ -56,18 +58,28 @@ object Engine {
     }
 
     fun analyze(url: String): Media {
+        Trace.reset(url.take(70))
         val scheme = url.substringBefore(":", "").lowercase()
         if (scheme != "http" && scheme != "https") throw IllegalArgumentException("Le lien n'est pas valide.")
+        Trace.mark("Analyse : verification de l'adresse")
         if (!UrlGuard.isPublic(url)) throw IllegalArgumentException("Lien inaccessible ou non autorisé.")
+        Trace.mark("Analyse : adresse verifiee")
         recent[url]?.let { (time, media) ->
             if (System.currentTimeMillis() - time < FRESH) return media
         }
         val id = if (url.contains("list=")) null else youtubeId(url)
         val found = if (id != null) {
-            Tube.analyze(id) ?: extract(url)
+            Trace.mark("Analyse : NewPipe")
+            val quick = Tube.analyze(id)
+            Trace.mark(if (quick != null) "Analyse : NewPipe ok" else "Analyse : NewPipe echec")
+            quick ?: extract(url)
         } else {
-            (if (isPlatform(url)) null else Direct.probe(url)) ?: extract(url)
+            Trace.mark("Analyse : sonde directe")
+            val probed = if (isPlatform(url)) null else Direct.probe(url)
+            Trace.mark(if (probed != null) "Analyse : sonde ok" else "Analyse : sonde vide")
+            probed ?: extract(url)
         }
+        Trace.mark("Analyse : terminee")
         recent[url] = System.currentTimeMillis() to found
         return found
     }
@@ -86,7 +98,9 @@ object Engine {
         request.addOption("--flat-playlist")
         request.addOption("--no-warnings")
         request.addOption("--socket-timeout", "20")
+        Trace.mark("Analyse : yt-dlp debut")
         val response = YoutubeDL.getInstance().execute(request)
+        Trace.mark("Analyse : yt-dlp fin")
         val text = response.out.trim()
         val media = parse(JSONObject(text))
         if (media.type == "video") infoFile(url)?.writeText(text)
@@ -246,7 +260,9 @@ object Engine {
         val request = YoutubeDLRequest(url)
         configure(request, choice, folder)
         request.addOption("--dump-single-json")
+        Trace.mark("Parties : yt-dlp extraction debut")
         val text = YoutubeDL.getInstance().execute(request).out.trim()
+        Trace.mark("Parties : yt-dlp extraction fin")
         val json = JSONObject(text)
         val target = json.text("_filename").ifEmpty { json.text("filename") }
         if (target.isEmpty()) return
@@ -264,7 +280,9 @@ object Engine {
             format.optJSONObject("http_headers")?.let { source ->
                 source.keys().forEach { key -> headers[key] = source.optString(key) }
             }
+            Trace.mark("Parties : fichier " + format.text("ext") + " debut")
             val part = Direct.download(format.text("url"), folder, file.name, shouldStop, headers, onProgress)
+            Trace.mark("Parties : fichier " + format.text("ext") + " fin")
             if (!part.renameTo(file)) throw java.io.IOException("fichier illisible")
         }
     }
@@ -301,6 +319,7 @@ object Engine {
             request.addOption("--downloader", "libaria2c.so")
             request.addOption("--external-downloader-args", "aria2c:\"-x 8 -s 8 -k 1M --summary-interval=1\"")
         }
+        Trace.mark("yt-dlp telechargement debut (sans fiche : " + (saved == null) + ", aria2 : " + split + ")")
         YoutubeDL.getInstance().execute(
             request = request,
             processId = processId,
@@ -312,5 +331,6 @@ object Engine {
                 onProgress(progress, if (processing) "Traitement du fichier..." else "")
             }
         )
+        Trace.mark("yt-dlp telechargement fin")
     }
 }

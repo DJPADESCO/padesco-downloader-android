@@ -76,12 +76,14 @@ object Worker {
         current = id
         try {
             Meter.reset()
+            Trace.mark("Telechargement : debut (parties : " + Engine.parts + ")")
             if (Engine.parts) {
                 try {
                     Engine.prefetch(url, choice, folder, shouldStop) { update(it, "Téléchargement$prefix") }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    Trace.mark("Mode en parties echoue : " + e.javaClass.simpleName + " " + (e.message ?: "").take(80))
                     folder.listFiles()?.forEach { it.delete() }
                     Meter.reset()
                 }

@@ -73,6 +73,7 @@ class DownloadService : Service() {
         label = "Démarrage..."
         ticker?.cancel()
         ticker = scope.launch { tick() }
+        Trace.mark("--- Telechargement lance")
         job = scope.launch { work(request) }
     }
 
@@ -147,6 +148,8 @@ class DownloadService : Service() {
 
     private fun finish(outcome: String, message: String) {
         runBlocking { ticker?.cancelAndJoin() }
+        Trace.mark("Fin : " + outcome + " " + message.take(80))
+        Trace.dump(this)
         JobStore.end(this, outcome == "error")
         val percent = if (outcome == "done") 100f else DownloadState.flow.value.percent
         DownloadState.flow.value = DownloadStatus(outcome, percent, message)
