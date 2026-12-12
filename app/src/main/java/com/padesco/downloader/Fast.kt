@@ -43,8 +43,8 @@ object Fast {
 
     fun fetch(context: Context, url: String, choice: Choice, folder: File, shouldStop: () -> Boolean, update: (Float, String) -> Unit): File? {
         val id = youtubeId(url) ?: return null
-        val video = choice.kind == "video" && (choice.format == "mp4" || choice.format == "mkv")
-        val audio = choice.kind == "audio" && (choice.format == "original" || choice.format == "m4a" || choice.format == "mp3")
+        val video = choice.kind == "video" && (choice.format == "mp4" || choice.format == "mkv" || choice.format == "avi" || choice.format == "original")
+        val audio = choice.kind == "audio" && (choice.format == "original" || choice.format == "m4a" || choice.format == "opus" || choice.format == "mp3" || choice.format == "wav" || choice.format == "flac")
         if (!video && !audio) return null
         Trace.mark("Voie rapide : debut")
         try {
@@ -58,11 +58,31 @@ object Fast {
             Direct.forceSplit = true
             try {
                 if (video) {
-                    val mp4 = choice.format == "mp4"
-                    val pool = if (mp4) videos.filter { it.format == MediaFormat.MPEG_4 } else videos
-                    val preferred = if (mp4) pool.filter { it.codec.orEmpty().startsWith("avc") }.ifEmpty { pool } else pool
-                    val chosenVideo = bestVideo(preferred, choice.quality) ?: return null
-                    val chosenAudio = (if (mp4) bestAudio(audios.filter { it.format == MediaFormat.M4A }) else bestAudio(audios)) ?: return null
+                    val m4a = bestAudio(audios.filter { it.format == MediaFormat.M4A })
+                    val chosenVideo: VideoStream
+                    val container: String
+                    if (choice.format == "original") {
+                        val allowed = if (choice.quality != null) videos.filter { it.height <= choice.quality } else videos
+                        chosenVideo = allowed.maxWithOrNull(
+                            compareBy<VideoStream>({ it.height }, { if (it.codec.orEmpty().startsWith("avc")) 1 else 0 }, { it.bitrate })
+                        ) ?: return null
+                        container = if (chosenVideo.format == MediaFormat.MPEG_4 && m4a != null) "mp4" else "mkv"
+                    } else if (choice.format == "mp4") {
+                        val pool = videos.filter { it.format == MediaFormat.MPEG_4 }
+                        val preferred = pool.filter { it.codec.orEmpty().startsWith("avc") }.ifEmpty { pool }
+                        chosenVideo = bestVideo(preferred, choice.quality) ?: return null
+                        container = "mp4"
+                    } else if (choice.format == "avi") {
+                        val pool = videos.filter { it.format == MediaFormat.MPEG_4 }
+                        val preferred = pool.filter { it.codec.orEmpty().startsWith("avc") }.ifEmpty { pool }
+                        chosenVideo = bestVideo(preferred.ifEmpty { videos }, choice.quality) ?: return null
+                        container = "avi"
+                    } else {
+                        chosenVideo = bestVideo(videos, choice.quality) ?: return null
+                        container = "mkv"
+                    }
+                    val mp4 = container == "mp4"
+                    val chosenAudio = (if (mp4) m4a else bestAudio(audios)) ?: return null
                     Trace.mark("Voie rapide : image " + chosenVideo.height + "p, son " + chosenAudio.averageBitrate + " kbit/s")
                     val v = grab(chosenVideo.content, folder, "v." + (chosenVideo.format?.suffix ?: "mp4"), shouldStop, update)
                     Trace.mark("Voie rapide : image telechargee")
@@ -70,9 +90,10 @@ object Fast {
                     Trace.mark("Voie rapide : son telecharge")
                     if (shouldStop()) throw CancellationException("arrêté")
                     update(100f, "Traitement du fichier...")
-                    val out = File(folder, title + " [" + id + "] " + chosenVideo.height + "p." + choice.format)
+                    val out = File(folder, title + " [" + id + "] " + chosenVideo.height + "p." + container)
                     val args = ArrayList<String>()
-                    args.addAll(listOf("-y", "-nostdin", "-loglevel", "error", "-i", v.absolutePath, "-i", a.absolutePath, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy"))
+                    args.addAll(listOf("-y", "-nostdin", "-loglevel", "error", "-i", v.absolutePath, "-i", a.absolutePath, "-map", "0:v:0", "-map", "1:a:0"))
+                    if (container == "avi") args.addAll(listOf("-c:v", "mpeg4", "-q:v", "3", "-c:a", "libmp3lame", "-b:a", "192k")) else args.addAll(listOf("-c", "copy"))
                     if (mp4) args.addAll(listOf("-movflags", "+faststart"))
                     args.addAll(tags)
                     args.add(out.absolutePath)
@@ -82,14 +103,23 @@ object Fast {
                     Trace.mark("Voie rapide : assemblage termine")
                     return out
                 }
-                val chosen = (if (choice.format == "m4a") bestAudio(audios.filter { it.format == MediaFormat.M4A }) else bestAudio(audios)) ?: return null
+                val chosen = (if (choice.format == "m4a") bestAudio(audios.filter { it.format == MediaFormat.M4A }) else if (choice.format == "opus") bestAudio(audios.filter { it.format == MediaFormat.WEBMA_OPUS }) else bestAudio(audios)) ?: return null
                 Trace.mark("Voie rapide : son " + chosen.averageBitrate + " kbit/s")
-                if (choice.format == "mp3") {
+                val encoder = when (choice.format) {
+                    "mp3" -> listOf("-c:a", "libmp3lame", "-b:a", choice.bitrate + "k")
+                    "wav" -> listOf("-c:a", "pcm_s16le")
+                    "flac" -> listOf("-c:a", "flac")
+                    "opus" -> listOf("-c:a", "copy")
+                    else -> null
+                }
+                val extension = when (choice.format) { "mp3" -> "mp3"; "wav" -> "wav"; "flac" -> "flac"; "opus" -> "opus"; else -> "" }
+                if (encoder != null) {
                     val a = grab(chosen.content, folder, "a." + (chosen.format?.suffix ?: "m4a"), shouldStop, update)
                     update(100f, "Traitement du fichier...")
-                    val out = File(folder, title + " [" + id + "] " + choice.bitrate + "k.mp3")
+                    val out = File(folder, title + " [" + id + "]" + (if (choice.format == "mp3") " " + choice.bitrate + "k" else "") + "." + extension)
                     val args = ArrayList<String>()
-                    args.addAll(listOf("-y", "-nostdin", "-loglevel", "error", "-i", a.absolutePath, "-vn", "-c:a", "libmp3lame", "-b:a", choice.bitrate + "k"))
+                    args.addAll(listOf("-y", "-nostdin", "-loglevel", "error", "-i", a.absolutePath, "-vn"))
+                    args.addAll(encoder)
                     args.addAll(tags)
                     args.add(out.absolutePath)
                     ffmpeg(context, args)
