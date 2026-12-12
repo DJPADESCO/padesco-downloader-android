@@ -3,6 +3,10 @@ package com.padesco.downloader
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -22,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,9 +62,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 
+class GameSite(val title: String, val address: String, val note: String, val color: Color)
+
 object GameState {
     var current by mutableStateOf<GameEntry?>(null)
+    var site by mutableStateOf<GameSite?>(null)
 }
+
+private val Sites = listOf(
+    GameSite("Poki", "https://poki.com/fr", "Jeux populaires et nouveautés", Color(0xFF2F5DA8)),
+    GameSite("CrazyGames", "https://www.crazygames.com/", "Jeux en ligne et jeux .io", Color(0xFF4B5FB8)),
+    GameSite("Jeu.fr", "https://www.jeu.fr/", "Jeux en français", Color(0xFF3A7CA5))
+)
 
 private val TileColors = listOf(
     Color(0xFF1B2A5C),
@@ -101,6 +115,11 @@ fun GamesScreen(model: AppModel) {
         loading = false
     }
 
+    val opened = GameState.site
+    if (opened != null) {
+        SitePlayer(opened) { GameState.site = null }
+        return
+    }
     val playing = GameState.current
     if (playing != null) {
         GamePlayer(playing.title, "https://${GameStore.HOST}/${playing.id}/", Navy) { GameState.current = null }
@@ -112,38 +131,35 @@ fun GamesScreen(model: AppModel) {
             MenuButton(model)
             Text("Jeux", color = InkMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
-        val current = catalog
-        when {
-            current == null && loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = InkSoft)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = FloatingBarSpace + 24.dp)
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Sites de jeux", color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
-            current == null || current.games.isEmpty() -> Column(
-                Modifier.weight(1f).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
-            ) {
-                Icon(Ic.gamepad, contentDescription = null, tint = InkSoft, modifier = Modifier.size(56.dp))
-                Text(
-                    if (current == null) "Impossible de charger les jeux" else "Les jeux arrivent bientôt",
-                    color = InkMain,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    if (current == null) "Vérifie ta connexion à internet, puis réessaie." else "La bibliothèque se remplit petit à petit.",
-                    color = InkSoft,
-                    textAlign = TextAlign.Center
-                )
-                if (current == null) PdlLinkButton(onClick = { attempt += 1 }) { Text("Réessayer", fontWeight = FontWeight.Bold) }
+            items(Sites, key = { it.address }) { site ->
+                SiteCard(site) { GameState.site = site }
             }
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = FloatingBarSpace + 24.dp)
-            ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Jeux hors ligne", color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            }
+            val current = catalog
+            if (current == null) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (loading) {
+                            CircularProgressIndicator(color = InkSoft)
+                        } else {
+                            Text("Impossible de charger les jeux hors ligne. Vérifie ta connexion.", color = InkSoft, textAlign = TextAlign.Center)
+                            PdlLinkButton(onClick = { attempt += 1 }) { Text("Réessayer", fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            } else {
                 items(current.games, key = { it.id }) { game ->
                     val installed = ready[game.id] == true || GameStore.installed(context, game.id)
                     GameCard(game, installed, progress[game.id], failed[game.id] == true) {
@@ -169,6 +185,125 @@ fun GamesScreen(model: AppModel) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SiteCard(site: GameSite, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.White)
+            .clickable { onClick() }
+    ) {
+        Box(Modifier.fillMaxWidth().height(92.dp).background(site.color), contentAlignment = Alignment.Center) {
+            Icon(Ic.compass, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
+        }
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(site.title, color = InkMain, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(site.note, color = InkSoft, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("Ouvrir", color = InkMain, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun SitePlayer(site: GameSite, onBack: () -> Unit) {
+    val owner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    var view by remember { mutableStateOf<WebView?>(null) }
+    var custom by remember { mutableStateOf<View?>(null) }
+    var callback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+
+    fun leaveFull() {
+        val shown = custom ?: return
+        (shown.parent as? ViewGroup)?.removeView(shown)
+        callback?.onCustomViewHidden()
+        custom = null
+        callback = null
+    }
+
+    BackHandler {
+        if (custom != null) {
+            leaveFull()
+        } else if (view?.canGoBack() == true) {
+            view?.goBack()
+        } else {
+            onBack()
+        }
+    }
+    DisposableEffect(owner, view) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) view?.onPause()
+            if (event == Lifecycle.Event.ON_RESUME) view?.onResume()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(Unit) {
+        val activity = context as? Activity
+        val before = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        onDispose {
+            leaveFull()
+            activity?.requestedOrientation = before
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Row(
+            Modifier.fillMaxWidth().background(Navy).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Round(Ic.back, "Retour") { onBack() }
+            Text(site.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Round(Ic.refresh, "Recharger") { view?.reload() }
+        }
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.setSupportMultipleWindows(false)
+                    settings.javaScriptCanOpenWindowsAutomatically = false
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    setBackgroundColor(android.graphics.Color.parseColor("#0A1330"))
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(web: WebView, request: WebResourceRequest): Boolean {
+                            val scheme = request.url.scheme
+                            return scheme != "http" && scheme != "https"
+                        }
+                    }
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onShowCustomView(shown: View, hide: CustomViewCallback) {
+                            val activity = ctx as? Activity
+                            if (custom != null || activity == null) {
+                                hide.onCustomViewHidden()
+                                return
+                            }
+                            (activity.window.decorView as ViewGroup).addView(shown, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                            custom = shown
+                            callback = hide
+                        }
+
+                        override fun onHideCustomView() {
+                            leaveFull()
+                        }
+                    }
+                    loadUrl(site.address)
+                    view = this
+                }
+            },
+            onRelease = { it.destroy() },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        )
     }
 }
 
