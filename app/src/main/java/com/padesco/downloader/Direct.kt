@@ -50,6 +50,9 @@ object UrlGuard {
 object Direct {
     private const val AGENT = "Mozilla/5.0"
 
+    @Volatile
+    var forceSplit = false
+
     private fun open(url: String, method: String, offset: Long = 0, end: Long = -1, headers: Map<String, String> = emptyMap()): HttpURLConnection {
         var current = url
         repeat(5) {
@@ -188,7 +191,7 @@ object Direct {
 
     fun download(source: String, folder: File, name: String, shouldStop: () -> Boolean, headers: Map<String, String> = emptyMap(), onProgress: (Float) -> Unit): File {
         folder.mkdirs()
-        if (Engine.parts && !File(folder, "$name.part").exists()) {
+        if ((Engine.parts || forceSplit) && !File(folder, "$name.part").exists()) {
             val total = splittable(source, headers)
             if (total > 4L * 1024 * 1024) return segmented(source, folder, name, total, headers, shouldStop, onProgress)
         }
