@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -82,6 +86,13 @@ object Finder {
         "Jamendo" to Extra::jamendo
     )
 
+    private fun boost(name: String): Double = when (name) {
+        "YouTube" -> 1.0
+        "SoundCloud" -> 0.3
+        "Dailymotion" -> 0.1
+        else -> 0.0
+    }
+
     fun mix(found: Map<String, List<Hit>>): List<Hit> {
         val scored = ArrayList<Pair<Double, Hit>>()
         sources.forEach { (name, _) ->
@@ -90,7 +101,7 @@ object Finder {
             list.forEachIndexed { index, hit ->
                 val position = 1.0 - index.toDouble() / maxOf(list.size, 1)
                 val popular = if (hit.views >= 0 && top > 0) Math.log10(hit.views + 1.0) / Math.log10(top + 1.0) else position * 0.5
-                scored.add((0.6 * position + 0.4 * popular) to hit)
+                scored.add((0.6 * position + 0.4 * popular + boost(name)) to hit)
             }
         }
         return scored.sortedByDescending { it.first }.map { it.second }.distinctBy { it.url }
@@ -213,9 +224,10 @@ object Finder {
 @Composable
 fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(model.query) {
+    var refresh by remember { mutableStateOf(0) }
+    LaunchedEffect(model.query, refresh) {
         val query = model.query
-        if (model.searched == query) return@LaunchedEffect
+        if (model.searched == query && refresh == 0) return@LaunchedEffect
         Taste.add(context, query)
         model.sourceNote = ""
         if (Parental.blockedText(context, query)) {
@@ -254,7 +266,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         }
         model.searching = false
     }
-    val shown = model.hits.filter { model.kind == "all" || it.audio == (model.kind == "audio") }
+    val shown = model.hits.filter { model.kind == "all" || (model.kind == "audio" && (it.audio || it.source == "YouTube")) || (model.kind == "video" && !it.audio) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TopBar(model.query) { onBack() }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -289,7 +301,22 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                     }
                 }
             }
+            item {
+                OutlinedButton(onClick = { refresh += 1 }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Actualiser les résultats", color = InkMain, maxLines = 1, softWrap = false)
+                }
+            }
         }
+        var text by remember(model.query) { mutableStateOf(model.query) }
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            placeholder = { Text("Nouvelle recherche") },
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) model.query = text.trim() })
+        )
         if (!Kids.on) Row(
             Modifier.horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
