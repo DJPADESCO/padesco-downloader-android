@@ -81,6 +81,10 @@ internal val Danger = Color(0xFFC62828)
 internal val Selected = Color(0xFFE3EBFF)
 
 class AppModel {
+    private var saved: String? = null
+    private var savedTrail: List<String> = emptyList()
+    private val tabNames = listOf("download", "games", "me")
+    private val insideTabs = listOf("home", "download", "games", "me", "library", "settings", "privacy")
     var autoPlay by mutableStateOf<Hit?>(null)
     private var shown by mutableStateOf("home")
     private val trail = ArrayList<String>()
@@ -94,6 +98,18 @@ class AppModel {
                     autoPlay = picked
                     value = "watch"
                 }
+            }
+            if (value == "home" && saved != null && shown in tabNames) {
+                val back = saved
+                saved = null
+                trail.clear()
+                trail.addAll(savedTrail)
+                shown = back ?: "home"
+                return
+            }
+            if (value in tabNames && shown !in insideTabs) {
+                saved = shown
+                savedTrail = ArrayList(trail)
             }
             if (value == shown) return
             if (value == "home") {

@@ -443,7 +443,12 @@ fun App() {
         DownloadState.flow.value = DownloadStatus("running", 0f, "Démarrage...")
         DownloadState.pending = request
         ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
-        model.screen = "download"
+        if (model.screen == "result") {
+            model.goBack()
+            Quiet.say("T\u00e9l\u00e9chargement lanc\u00e9 \u00b7 retrouve-le dans T\u00e9l\u00e9chargements")
+        } else {
+            model.screen = "download"
+        }
     }
 
     fun download() {
@@ -461,9 +466,9 @@ fun App() {
         if (DownloadState.flow.value.state == "running") {
             DownloadState.queue.value = DownloadState.queue.value + request
             JobStore.saveQueue(context, DownloadState.queue.value)
-            Toast.makeText(context, "Ajouté à la file d'attente", Toast.LENGTH_SHORT).show()
+            Quiet.say("Ajout\u00e9 \u00e0 la file d'attente \u00b7 retrouve-le dans T\u00e9l\u00e9chargements")
             model.url = ""
-            model.screen = "home"
+            if (model.screen == "result") model.goBack()
             return
         }
         scope.launch {
@@ -559,7 +564,7 @@ fun App() {
         DownloadState.flow.value = DownloadStatus("running", 0f, "D\u00e9marrage...")
         DownloadState.pending = request
         ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
-        Toast.makeText(context, "T\u00e9l\u00e9chargement lanc\u00e9", Toast.LENGTH_SHORT).show()
+        Quiet.say("T\u00e9l\u00e9chargement lanc\u00e9 \u00b7 retrouve-le dans T\u00e9l\u00e9chargements")
     }
 
     fun downloadQuiet(request: JobRequest) {
@@ -570,7 +575,7 @@ fun App() {
         if (DownloadState.flow.value.state == "running") {
             DownloadState.queue.value = DownloadState.queue.value + request
             JobStore.saveQueue(context, DownloadState.queue.value)
-            Toast.makeText(context, "Ajout\u00e9 \u00e0 la file d'attente", Toast.LENGTH_SHORT).show()
+            Quiet.say("Ajout\u00e9 \u00e0 la file d'attente \u00b7 retrouve-le dans T\u00e9l\u00e9chargements")
             return
         }
         scope.launch {
@@ -643,6 +648,7 @@ fun App() {
         }
     }
     Quiet.analyze = { link, title -> analyzeQuiet(link, title) }
+    Quiet.openDownloads = { model.screen = "download" }
 
     fun updateEngine(nightly: Boolean = true) {
         scope.launch {

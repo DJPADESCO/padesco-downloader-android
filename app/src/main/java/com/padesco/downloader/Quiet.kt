@@ -1,5 +1,10 @@
 package com.padesco.downloader
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +54,14 @@ class QuietJob(val link: String, first: String) {
 object Quiet {
     val jobs = mutableStateListOf<QuietJob>()
     var analyze: (String, String) -> Unit = { _, _ -> }
+    var openDownloads: () -> Unit = {}
+    var note by mutableStateOf("")
+    var noteTick by mutableStateOf(0)
+
+    fun say(text: String) {
+        note = text
+        noteTick += 1
+    }
 }
 
 @Composable
@@ -93,6 +106,35 @@ fun QuietHost() {
                         )
                     }
                 }
+            }
+        }
+    }
+    var last by remember { mutableStateOf("") }
+    if (Quiet.note.isNotEmpty()) last = Quiet.note
+    LaunchedEffect(Quiet.noteTick) {
+        if (Quiet.note.isNotEmpty()) {
+            delay(4500)
+            Quiet.note = ""
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = Quiet.note.isNotEmpty(),
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 110.dp, start = 16.dp, end = 16.dp)
+        ) {
+            Row(
+                Modifier.clip(RoundedCornerShape(24.dp)).background(NavyLight).clickable {
+                    Quiet.note = ""
+                    Quiet.openDownloads()
+                }.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Ic.download, contentDescription = null, tint = Orange, modifier = Modifier.size(20.dp))
+                Text(last, color = Color.White, fontSize = 13.sp, maxLines = 2, modifier = Modifier.widthIn(max = 230.dp))
+                Text("Voir", color = Sky, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 8.dp))
             }
         }
     }
