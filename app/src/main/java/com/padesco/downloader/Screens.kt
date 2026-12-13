@@ -81,7 +81,33 @@ internal val Danger = Color(0xFFC62828)
 internal val Selected = Color(0xFFE3EBFF)
 
 class AppModel {
-    var screen by mutableStateOf("home")
+    private var shown by mutableStateOf("home")
+    private val trail = ArrayList<String>()
+    var screen: String
+        get() = shown
+        set(value) {
+            if (value == shown) return
+            if (value == "home") {
+                trail.clear()
+            } else if (trail.lastOrNull() == value) {
+                trail.removeAt(trail.lastIndex)
+            } else {
+                trail.add(shown)
+                if (trail.size > 30) trail.removeAt(0)
+            }
+            shown = value
+        }
+
+    fun goBack() {
+        val now = shown
+        if (now == "download" || now == "games" || now == "me") {
+            screen = "home"
+            return
+        }
+        val before = trail.removeLastOrNull()
+        shown = before ?: (if (now == "library" || now == "settings") "me" else "home")
+        if (shown == "home") trail.clear()
+    }
     var mode by mutableStateOf("simple")
     var url by mutableStateOf("")
     var media by mutableStateOf<Media?>(null)

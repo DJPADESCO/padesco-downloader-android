@@ -541,6 +541,7 @@ fun App() {
                 } else {
                     Errors.explain(context, e)
                 }
+                model.screen = "home"
             } finally {
                 model.analyzing = false
             }
@@ -672,16 +673,7 @@ fun App() {
             model.drawer = false
             return@BackHandler
         }
-        model.screen = when (model.screen) {
-            "player" -> "result"
-            "watch" -> model.watchFrom
-            "photo" -> "library"
-            "sample" -> model.sampleFrom
-            "web" -> model.webFrom
-            "privacy" -> "settings"
-            "library", "settings" -> "me"
-            else -> "home"
-        }
+        model.goBack()
     }
 
     if (Kids.on) {
@@ -708,25 +700,23 @@ fun App() {
                             "analyze" -> AnalyzeScreen(model)
                             "result" -> ResultScreen(model, status, actions)
                             "download" -> if (status.state == "idle") IdleDownloads(model) else ProgressScreen(model, status, actions)
-                            "player" -> PlayerScreen(model) { model.screen = "result" }
+                            "player" -> PlayerScreen(model) { model.goBack() }
                             "library" -> LibraryScreen(model)
                             "me" -> MeScreen(model, actions)
                             "settings" -> SettingsScreen(model, status.state == "running", actions)
                             "privacy" -> PrivacyScreen(model)
-                            "watch" -> WatchScreen { model.screen = model.watchFrom }
-                            "photo" -> PhotoScreen(model) { model.screen = "library" }
-                            "results" -> ResultsScreen(model) { model.screen = "home" }
+                            "watch" -> WatchScreen { model.goBack() }
+                            "photo" -> PhotoScreen(model) { model.goBack() }
+                            "results" -> ResultsScreen(model) { model.goBack() }
                             "explore" -> ExplorerScreen(model)
                             "shorts" -> ShortsScreen(model)
                             "games" -> GamesScreen(model)
-                            "sample" -> SampleScreen(model, { model.screen = model.sampleFrom }) { address ->
+                            "sample" -> SampleScreen(model, { model.goBack() }) { address ->
                                 model.url = address
-                                model.screen = "home"
                                 analyze()
                             }
-                            "web" -> CatchScreen(model, { model.screen = model.webFrom }) { address ->
+                            "web" -> CatchScreen(model, { model.goBack() }) { address ->
                                 model.url = address
-                                model.screen = "home"
                                 analyze()
                             }
                             else -> HomeScreen(model, status, optimized, actions)
