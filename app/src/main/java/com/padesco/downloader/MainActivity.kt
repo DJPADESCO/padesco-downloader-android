@@ -678,6 +678,14 @@ fun App() {
         }
     }
 
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("padesco", 0)
+        if (!prefs.getBoolean("related_v2", false)) {
+            WatchPrefs.setRelated(context, true)
+            prefs.edit().putBoolean("related_v2", true).apply()
+        }
+    }
+
     val auto = model.autoPlay
     LaunchedEffect(auto) {
         if (auto != null) {

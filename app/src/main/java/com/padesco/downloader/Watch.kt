@@ -60,6 +60,7 @@ import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -371,6 +372,60 @@ fun WatchScreen(onBack: () -> Unit) {
                 }
             }
         } else if (visible) {
+            if (!full) {
+                Row(
+                    Modifier.align(Alignment.TopStart).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)))
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Control(Ic.back, "Retour", 40) { onBack() }
+                    Spacer(Modifier.weight(1f))
+                    MoreButton { menu = true; touched += 1 }
+                }
+                Row(
+                    Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(26.dp)
+                ) {
+                    Glass(Ic.previous, "Pr\u00e9c\u00e9dent", 40) {
+                        Playback.skipPrevious(context)
+                        touched += 1
+                    }
+                    Glass(if (Playback.playing) Ic.pause else Ic.play, "Lecture", 56) { Playback.toggle(); touched += 1 }
+                    Glass(Ic.forward, "Suivant", 40) {
+                        Playback.skipNext(context)
+                        touched += 1
+                    }
+                }
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
+                        .padding(start = 12.dp, end = 4.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(formatDuration((drag?.let { (it * duration).toLong() } ?: position) / 1000.0), color = Color.White, fontSize = 11.sp)
+                        Text(" / " + formatDuration(duration / 1000.0), color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        if (video) {
+                            Control(Ic.expand, "Plein \u00e9cran", 32) {
+                                wide = true
+                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            }
+                        }
+                    }
+                    Box(Modifier.padding(end = 8.dp)) {
+                        SeekBar(
+                            fraction = drag ?: if (duration > 0) (position.toFloat() / duration) else 0f,
+                            onDrag = { drag = it },
+                            onDone = {
+                                player?.seekTo((it * duration).toLong())
+                                drag = null
+                                touched += 1
+                            }
+                        )
+                    }
+                }
+            } else {
             Row(
                 Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -428,6 +483,7 @@ fun WatchScreen(onBack: () -> Unit) {
                 }
             }
         }
+            }
     }
     if (!full && !Playback.inPip) {
         val now = Playback.currentHit

@@ -41,51 +41,120 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.rotate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun WatchBelow(hit: Hit, modifier: Modifier) {
     val context = LocalContext.current
     val list = Playback.related
-    LazyColumn(
-        modifier.fillMaxWidth().background(Navy),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(hit.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                val line = hitStats(hit)
-                Text(if (line.isNotEmpty()) hit.source + " · " + line else hit.note, color = Sky, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!Kids.on) {
-                    Row(
-                        Modifier.clip(RoundedCornerShape(20.dp)).background(NavyLight).clickable {
-                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, hit.title + "\n" + hit.url)
-                            context.startActivity(Intent.createChooser(send, "Partager"))
-                        }.padding(horizontal = 16.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Ic.share, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Text("Partager", color = Color.White, fontSize = 14.sp)
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var retry by remember(hit.url) { mutableStateOf(0) }
+    var waited by remember(hit.url) { mutableStateOf(false) }
+    LaunchedEffect(hit.url, list.isEmpty(), retry) {
+        waited = false
+        if (list.isEmpty()) {
+            delay(8000)
+            waited = true
+        }
+    }
+    Box(modifier.fillMaxWidth().background(Navy)) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = state,
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 110.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hit.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    val line = hitStats(hit)
+                    Text(if (line.isNotEmpty()) hit.source + " \u00b7 " + line else hit.note, color = Sky, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (!Kids.on) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(20.dp)).background(NavyLight).clickable {
+                                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, hit.title + "\n" + hit.url)
+                                context.startActivity(Intent.createChooser(send, "Partager"))
+                            }.padding(horizontal = 16.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Ic.share, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Text("Partager", color = Color.White, fontSize = 14.sp)
+                        }
                     }
                 }
             }
-        }
-        if (WatchPrefs.related && list.isNotEmpty()) {
-            item { Text("À suivre", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
-            items(list) { next ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { Playback.playHit(context, next) },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Thumbnail(next.image, Modifier.width(140.dp).height(80.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(next.title, color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        val extra = hitStats(next)
-                        if (extra.isNotEmpty()) Text(extra, color = Sky, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (WatchPrefs.related) {
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("\u00c0 suivre", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            "Masquer",
+                            color = Sky,
+                            fontSize = 13.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { WatchPrefs.setRelated(context, false) }.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
                     }
                 }
+                if (list.isEmpty()) {
+                    item {
+                        if (!waited) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(Modifier.size(18.dp), color = Sky, strokeWidth = 2.dp)
+                                Text("Chargement des suggestions...", color = Sky, fontSize = 13.sp)
+                            }
+                        } else {
+                            Text(
+                                "Aucune suggestion pour l'instant. Toucher pour r\u00e9essayer.",
+                                color = Sky,
+                                fontSize = 13.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
+                                    retry += 1
+                                    Playback.track(hit)
+                                }.padding(vertical = 8.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(list) { next ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { Playback.playHit(context, next) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Thumbnail(next.image, Modifier.width(140.dp).height(80.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(next.title, color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                val extra = hitStats(next)
+                                if (extra.isNotEmpty()) Text(extra, color = Sky, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Text(
+                        "Afficher les suggestions",
+                        color = Sky,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { WatchPrefs.setRelated(context, true) }.padding(vertical = 8.dp)
+                    )
+                }
+            }
+        }
+        if (state.firstVisibleItemIndex > 1) {
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 28.dp).size(46.dp).clip(CircleShape)
+                    .background(NavyLight).clickable { scope.launch { state.animateScrollToItem(0) } },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Ic.down, contentDescription = "Remonter", tint = Color.White, modifier = Modifier.size(24.dp).rotate(180f))
             }
         }
     }
