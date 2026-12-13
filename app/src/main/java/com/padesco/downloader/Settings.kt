@@ -252,9 +252,6 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
     ) {
         TopBar("Réglages") { model.screen = "me" }
         Section("Téléchargement") {
-            Line(Ic.parts, "Plusieurs parties", "Plus rapide selon le site") {
-                Switch(checked = model.parts, onCheckedChange = actions.parts, enabled = !running)
-            }
             Line(Ic.star2, "Mode Pro", "Haute qualité et options avancées") {
                 Switch(checked = model.mode == "pro", onCheckedChange = { actions.mode(if (it) "pro" else "simple") })
             }

@@ -231,9 +231,19 @@ fun recommendations(media: Media, pro: Boolean, tier: Tier): List<Rec> {
     if (pro && best != null) list.add(video(best, "Meilleure qualité disponible"))
     if (fit != null && (!pro || fit != best)) list.add(video(fit, "Adapté à ton téléphone (${tier.name})"))
     if (!pro) {
+        if (best != null && best != fit) {
+            val heavy = side(best) > 1080
+            list.add(
+                Rec(
+                    "Qualité maximale · ${side(best)}p",
+                    if (heavy) "Fichier très lourd. Certains téléphones ne peuvent pas lire cette vidéo." else "Meilleure qualité, fichier plus lourd",
+                    Choice("video", best.height, format),
+                    best.size
+                )
+            )
+        }
         val light = media.rows.firstOrNull { fit != null && side(it) < side(fit) && side(it) <= 480 }
         if (light != null) list.add(video(light, "Économise ta connexion et ton espace"))
-        if (best != null && best != fit) list.add(video(best, "Meilleure qualité, fichier plus lourd"))
     }
     if (media.hasAudio) {
         list.add(Rec("Audio MP3 · 192 kbit/s", "Musique et podcasts, compatible partout", Choice("audio", null, "mp3", "192"), media.audioSize))

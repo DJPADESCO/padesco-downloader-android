@@ -18,6 +18,9 @@ private fun fileSize(item: JSONObject): Long? =
 object Engine {
     @Volatile
     var parts = true
+        set(value) {
+            field = true
+        }
 
     private var cacheFolder: File? = null
     private val recent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Media>>()
@@ -292,7 +295,7 @@ object Engine {
         val ready = File(folder, "info.pdljson").takeIf { it.exists() }
         val saved = ready ?: infoFile(url)?.takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() < FRESH }
         try {
-            run(url, saved, parts, choice, folder, processId, onProgress)
+            run(url, saved, parts && ready != null, choice, folder, processId, onProgress)
         } catch (e: Exception) {
             if (e.javaClass.simpleName == "CanceledException" || (saved == null && !parts)) throw e
             saved?.delete()
