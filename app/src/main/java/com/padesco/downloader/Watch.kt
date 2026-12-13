@@ -282,7 +282,7 @@ fun WatchScreen(onBack: () -> Unit) {
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
+        } else if (!Playback.preparing) {
             Box(Modifier.align(Alignment.Center).size(220.dp).clip(RoundedCornerShape(28.dp)).background(NavyLight), contentAlignment = Alignment.Center) {
                 Icon(Ic.note, contentDescription = null, tint = Sky, modifier = Modifier.size(90.dp))
             }
@@ -370,36 +370,25 @@ fun WatchScreen(onBack: () -> Unit) {
                 }
             }
         } else if (visible) {
-            Box(Modifier.fillMaxSize().background(Color(0x66000000)))
             Row(
-                Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Control(Ic.back, "Retour", 44) { onBack() }
                 Text(Playback.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                val hitNow = Playback.currentHit
+                if (hitNow != null && !Kids.on && !(hitNow.watch || hitNow.source in Status.info.watchOnly)) {
+                    Control(Ic.download, "T\u00e9l\u00e9charger", 44) {
+                        Quiet.analyze(hitNow.url, hitNow.title)
+                        touched += 1
+                    }
+                }
                 if (item != null && !Kids.on) Control(Ic.share, "Envoyer", 44) { Library.share(context, item) }
                 MoreButton { menu = true; touched += 1 }
             }
-            Row(
-                Modifier.align(Alignment.Center),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Glass(Ic.previous, "Pr\u00e9c\u00e9dent", 44) {
-                    Playback.skipPrevious(context)
-                    touched += 1
-                }
-                Skip10(false) { player?.seekBack(); touched += 1 }
-                Glass(if (Playback.playing) Ic.pause else Ic.play, "Lecture", 64) { Playback.toggle(); touched += 1 }
-                Skip10(true) { player?.seekForward(); touched += 1 }
-                Glass(Ic.forward, "Suivant", 44) {
-                    Playback.skipNext(context)
-                    touched += 1
-                }
-            }
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 2.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(formatDuration((drag?.let { (it * duration).toLong() } ?: position) / 1000.0), color = Color.White, fontSize = 12.sp)
@@ -414,6 +403,35 @@ fun WatchScreen(onBack: () -> Unit) {
                         touched += 1
                     }
                 )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (video) Control(Ic.lock, "Verrouiller", 36) { locked = true } else Spacer(Modifier.size(36.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Control(Ic.previous, "Pr\u00e9c\u00e9dent", 36) {
+                            Playback.skipPrevious(context)
+                            touched += 1
+                        }
+                        Skip10(false) { player?.seekBack(); touched += 1 }
+                        Control(if (Playback.playing) Ic.pause else Ic.play, "Lecture", 56) { Playback.toggle(); touched += 1 }
+                        Skip10(true) { player?.seekForward(); touched += 1 }
+                        Control(Ic.forward, "Suivant", 36) {
+                            Playback.skipNext(context)
+                            touched += 1
+                        }
+                    }
+                    if (video) {
+                        Control(Ic.rotate, "Pivoter", 36) {
+                            wide = !wide
+                            activity?.requestedOrientation =
+                                if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        }
+                    } else {
+                        Spacer(Modifier.size(36.dp))
+                    }
+                }
             }
         }
     }

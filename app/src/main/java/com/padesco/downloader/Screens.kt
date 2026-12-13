@@ -81,11 +81,20 @@ internal val Danger = Color(0xFFC62828)
 internal val Selected = Color(0xFFE3EBFF)
 
 class AppModel {
+    var autoPlay by mutableStateOf<Hit?>(null)
     private var shown by mutableStateOf("home")
     private val trail = ArrayList<String>()
     var screen: String
         get() = shown
-        set(value) {
+        set(raw) {
+            var value = raw
+            if (raw == "sample") {
+                val picked = hit
+                if (picked != null && !Kids.on) {
+                    autoPlay = picked
+                    value = "watch"
+                }
+            }
             if (value == shown) return
             if (value == "home") {
                 trail.clear()

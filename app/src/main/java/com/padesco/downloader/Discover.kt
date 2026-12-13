@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -290,7 +291,7 @@ fun Shelf(title: String, hits: List<Hit>, model: AppModel, from: String = "home"
     Text(title, color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(hits) { hit ->
-            Column(Modifier.width(160.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.width(270.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(
                 Modifier.clickable {
                     model.hit = hit
@@ -299,8 +300,8 @@ fun Shelf(title: String, hits: List<Hit>, model: AppModel, from: String = "home"
                 },
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Thumbnail(hit.image, Modifier.fillMaxWidth().height(210.dp))
-                Text(hit.title, color = InkMain, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Thumbnail(hit.image, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                Text(hit.title, color = InkMain, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val line = hitStats(hit)
                 if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (hit.source == "Openverse" || hit.source == "Podcasts" || hit.source == "Audius") Text(hit.note, color = InkSoft, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

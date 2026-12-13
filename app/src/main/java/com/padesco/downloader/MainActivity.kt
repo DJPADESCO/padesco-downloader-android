@@ -553,6 +553,97 @@ fun App() {
         }
     }
 
+    fun startQuiet(request: JobRequest) {
+        model.lastRequest = request
+        model.interrupted = false
+        DownloadState.flow.value = DownloadStatus("running", 0f, "D\u00e9marrage...")
+        DownloadState.pending = request
+        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        Toast.makeText(context, "T\u00e9l\u00e9chargement lanc\u00e9", Toast.LENGTH_SHORT).show()
+    }
+
+    fun downloadQuiet(request: JobRequest) {
+        if (model.wifiOnly && Bonus.metered(context)) {
+            Toast.makeText(context, "Wi-Fi seulement est activ\u00e9. Connecte-toi \u00e0 un Wi-Fi.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (DownloadState.flow.value.state == "running") {
+            DownloadState.queue.value = DownloadState.queue.value + request
+            JobStore.saveQueue(context, DownloadState.queue.value)
+            Toast.makeText(context, "Ajout\u00e9 \u00e0 la file d'attente", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            val prepared = withContext(Dispatchers.IO) { Engine.prepare(request) }
+            val problem = prepared.error
+            if (problem != null) {
+                Toast.makeText(context, problem, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val size = when {
+                request.media.type == "file" -> request.media.size ?: 0L
+                request.choice.kind == "audio" -> request.media.audioSize ?: 0L
+                else -> request.media.rows.firstOrNull { it.height == request.choice.quality }?.size ?: 0L
+            }
+            val warnings = if (Bonus.metered(context) && size > 50L * 1024 * 1024) {
+                prepared.warnings + "Tu utilises tes donn\u00e9es mobiles : environ ${formatSize(size)}."
+            } else {
+                prepared.warnings
+            }
+            if (warnings.isNotEmpty()) {
+                model.warnings = warnings
+                model.pendingRequest = request
+                return@launch
+            }
+            startQuiet(request)
+        }
+    }
+
+    fun analyzeQuiet(link: String, title: String) {
+        if (Kids.on) return
+        if (Parental.blockedAddress(context, link) || Parental.blockedText(context, link)) {
+            Toast.makeText(context, "Bloqu\u00e9 par le contr\u00f4le parental.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!model.ready) {
+            Toast.makeText(context, "Le moteur d\u00e9marre encore. R\u00e9essaie dans un instant.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (Quiet.jobs.any { it.link == link }) return
+        val job = QuietJob(link, title)
+        Quiet.jobs.add(job)
+        job.task = scope.launch {
+            try {
+                val result = Sources.named(link, withContext(Dispatchers.IO) { Engine.analyze(link) })
+                val choice = defaultChoice(result, model.mode == "pro", model.tier)
+                val urls = if (result.type == "playlist") result.entries.map { it.url } else null
+                val request = JobRequest(link, result, choice, urls)
+                Bonus.remember(context, link, result.title)
+                model.recents = Bonus.recents(context)
+                if (result.title.isNotBlank()) job.title = result.title
+                job.start = { downloadQuiet(request) }
+                job.choose = {
+                    model.url = link
+                    model.media = result
+                    model.choice = choice
+                    model.picked = result.entries.indices.toSet()
+                    model.moreOptions = false
+                    model.screen = "result"
+                }
+                job.state = "ready"
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                job.message = if (e is IllegalArgumentException) {
+                    e.message ?: "Le lien n'est pas valide."
+                } else {
+                    Errors.explain(context, e)
+                }
+                job.state = "error"
+            }
+        }
+    }
+    Quiet.analyze = { link, title -> analyzeQuiet(link, title) }
+
     fun updateEngine(nightly: Boolean = true) {
         scope.launch {
             model.ready = false
@@ -575,11 +666,21 @@ fun App() {
     val shared by DownloadState.shared.collectAsState()
     LaunchedEffect(shared, model.ready) {
         val link = shared
-        if (link != null && model.ready && !model.analyzing) {
+        if (link != null && model.ready) {
             DownloadState.shared.value = null
-            model.url = link
-            model.screen = "home"
-            analyze()
+            analyzeQuiet(link, link)
+        }
+    }
+
+    val auto = model.autoPlay
+    LaunchedEffect(auto) {
+        if (auto != null) {
+            model.autoPlay = null
+            val same = Playback.currentHit?.url == auto.url && Playback.active && Playback.errorText.isEmpty() && !Playback.failed
+            if (!same) {
+                Playback.controller?.pause()
+                Playback.playHit(context, auto)
+            }
         }
     }
 
@@ -760,6 +861,7 @@ fun App() {
         if (running != null && running.screen != model.screen) Tour.active = null
     }
     TourHost()
+    QuietHost()
 
     val link = clip
     if (link != null && !model.guide && model.screen == "home" && link != model.url) {
