@@ -340,7 +340,7 @@ fun DiscoverRows(model: AppModel) {
     LaunchedEffect(Features.discover) { if (Features.discover) Discover.load(context) }
     if (Features.discover) Discover.rows.filter { Discover.category == "Tout" || it.first == Discover.category }.forEachIndexed { position, (title, hits) ->
         val shown = hits.filter { !Sources.disabled(it.source) }
-        if (shown.isNotEmpty()) Rise(minOf(position, 5), 16.dp) { Shelf(title, shown, model) }
+        if (shown.isNotEmpty()) Rise(minOf(position, 5), 16.dp) { if (Discover.category == "Tout") Shelf(title, shown, model) else FeedList(title, shown, model) }
     }
     if (Features.discover && !Safe.on) DiscoverRefresh()
 }

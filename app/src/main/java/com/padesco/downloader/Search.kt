@@ -356,27 +356,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         if (model.sourceNote.isNotEmpty()) Text(model.sourceNote, color = InkSoft, fontSize = 13.sp)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(shown) { hit ->
-                val favorite = model.faves.any { it.url == hit.url }
-                Row(
-                    Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Color.White).clickable {
-                        model.hit = hit
-                        model.sampleFrom = "results"
-                        model.screen = "sample"
-                    }.padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Thumbnail(hit.image, Modifier.width(140.dp).height(88.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(hit.title, color = InkMain, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(hit.note, color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val line = hitStats(hit)
-                        if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    IconButton(onClick = { model.faves = Faves.toggle(context, hit) }) {
-                        Icon(if (favorite) Ic.starFull else Ic.star, contentDescription = "Favori", tint = if (favorite) Orange else InkMain)
-                    }
-                }
+                VideoCard(hit, model, "results")
             }
             item {
                 OutlinedButton(onClick = {
