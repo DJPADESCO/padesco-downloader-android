@@ -189,6 +189,7 @@ object Taste {
 
 object Discover {
     var rows by mutableStateOf<List<Pair<String, List<Hit>>>>(emptyList())
+    var category by mutableStateOf("Tout")
     private var started = false
 
     private class Row(val title: String, val queries: List<String>, val fetch: (String) -> List<Hit>, val shorts: Boolean = false, val watch: Boolean = false, val source: String = "youtube")
@@ -213,6 +214,24 @@ object Discover {
         Row("Sur Dailymotion", listOf("clip musique", "humour", "actualité", "football"), { query -> Finder.dailymotion(query) }, watch = true, source = "dailymotion")
     )
 
+    suspend fun refresh(context: Context) {
+        started = false
+        context.getSharedPreferences("padesco", Context.MODE_PRIVATE).edit().remove("discover").apply()
+        load(context)
+    }
+
+    private fun local(context: Context): List<Row> {
+        val country = Countries.name(context)
+        val month = java.util.Calendar.getInstance().get(java.util.Calendar.MONTH)
+        val list = ArrayList<Row>()
+        if (month == 11) list.add(Row("Noël", listOf("chants de Noël", "musique de Noël", "film de Noël complet en français"), youtube))
+        if (month == 11 || month == 0) list.add(Row("Nouvel an", listOf("ambiance fête nouvel an", "meilleurs voeux nouvel an", "countdown nouvel an"), youtube))
+        list.add(Row("Chansons · $country", listOf("clip officiel musique $country", "top musique $country", "nouveauté chanson $country"), youtube))
+        list.add(Row("Humour · $country", listOf("humour $country sketch", "comédie $country"), youtube))
+        list.add(Row("Actualité · $country", listOf("actualité $country", "journal télévisé $country"), youtube, watch = true))
+        return list
+    }
+
     suspend fun load(context: Context) {
         if (started || Safe.on) return
         started = true
@@ -231,7 +250,7 @@ object Discover {
         } catch (e: Exception) {
         }
         if (recent) return
-        val wanted = ((Taste.pick(context)?.let { listOf(Row("Pour toi", listOf(it), youtube)) } ?: emptyList()) + pools).filter { !Sources.off(it.source) }
+        val wanted = ((Taste.pick(context)?.let { listOf(Row("Pour toi", listOf(it), youtube)) } ?: emptyList()) + local(context) + pools).filter { !Sources.off(it.source) }
         val results = arrayOfNulls<List<Hit>>(wanted.size)
         try {
             coroutineScope {
@@ -311,10 +330,11 @@ fun DiscoverRows(model: AppModel) {
     StatusNotice(model)
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Features.discover) { if (Features.discover) Discover.load(context) }
-    if (Features.discover) Discover.rows.forEachIndexed { position, (title, hits) ->
+    if (Features.discover) Discover.rows.filter { Discover.category == "Tout" || it.first == Discover.category }.forEachIndexed { position, (title, hits) ->
         val shown = hits.filter { !Sources.disabled(it.source) }
         if (shown.isNotEmpty()) Rise(minOf(position, 5), 16.dp) { Shelf(title, shown, model) }
     }
+    if (Features.discover && !Safe.on) DiscoverRefresh()
 }
 
 @Composable

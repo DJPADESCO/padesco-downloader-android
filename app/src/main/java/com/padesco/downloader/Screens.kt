@@ -474,6 +474,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             },
             modifier = Modifier.fillMaxWidth().tourTarget("home.url")
         )
+        HomeSuggestions(model, actions)
         if (model.url.isNotBlank()) {
             Button(
                 onClick = { actions.analyze() },
@@ -493,6 +494,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                 )
             }
         }
+        DiscoverChips()
         HomeCards(model, actions)
 
         if (model.analyzing || model.engineBusy) {
