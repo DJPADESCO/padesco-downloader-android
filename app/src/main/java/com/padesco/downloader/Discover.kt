@@ -290,19 +290,26 @@ fun Shelf(title: String, hits: List<Hit>, model: AppModel, from: String = "home"
     Text(title, color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(hits) { hit ->
+            Column(Modifier.width(160.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(
-                Modifier.width(150.dp).clickable {
+                Modifier.clickable {
                     model.hit = hit
                     model.sampleFrom = from
                     model.screen = "sample"
                 },
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Thumbnail(hit.image, Modifier.fillMaxWidth().height(92.dp))
+                Thumbnail(hit.image, Modifier.fillMaxWidth().height(210.dp))
                 Text(hit.title, color = InkMain, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val line = hitStats(hit)
                 if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (hit.source == "Openverse" || hit.source == "Podcasts" || hit.source == "Audius") Text(hit.note, color = InkSoft, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (!(hit.watch || hit.source in Status.info.watchOnly)) {
+                OutlinedButton(onClick = { DownloadState.shared.value = hit.url }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Télécharger", color = InkMain, maxLines = 1, softWrap = false)
+                }
+            }
             }
         }
     }

@@ -117,6 +117,7 @@ private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String)
     var open by remember { mutableStateOf(false) }
     val media = remember { mutableStateListOf<String>() }
     var typed by remember { mutableStateOf(model.webUrl) }
+    var pageTitle by remember { mutableStateOf("") }
 
     fun moved(address: String) {
         if (address == page) return
@@ -124,6 +125,7 @@ private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String)
         typed = address
         model.webUrl = address
         media.clear()
+        pageTitle = ""
         locked = false
         open = false
     }
@@ -177,6 +179,10 @@ private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String)
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
                         webChromeClient = object : WebChromeClient() {
+                            override fun onReceivedTitle(view: WebView, title: String) {
+                                pageTitle = title
+                            }
+
                             override fun onPermissionRequest(request: PermissionRequest) {
                                 if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID in request.resources) locked = true
                                 request.deny()
@@ -231,6 +237,14 @@ private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String)
             } else if (locked) {
                 Text("Cette vidéo est protégée. PDL ne la télécharge pas.", color = InkAlert)
             } else if (page.startsWith("http")) {
+                val label = if (isPlaylist(page)) "Playlist détectée" else if (direct) "Vidéo détectée" else if (media.isNotEmpty()) "${media.size} fichier(s) détecté(s)" else "Aucun fichier détecté pour l'instant"
+                Text(
+                    label + (if (pageTitle.isNotBlank() && (direct || isPlaylist(page))) " : " + pageTitle else ""),
+                    color = InkMain,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (open && !direct) {
                     LazyColumn(Modifier.heightIn(max = 220.dp)) {
                         item {
