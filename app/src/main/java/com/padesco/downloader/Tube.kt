@@ -49,6 +49,9 @@ object Tube {
     @Volatile
     var lastError = ""
 
+    @Volatile
+    var pages = 1
+
     fun prepare() = init()
 
     @Synchronized
@@ -78,7 +81,21 @@ object Tube {
         val sound = source != "YouTube"
         val extractor = service.getSearchExtractor(query)
         extractor.fetchPage()
-        return extractor.initialPage.items.filterIsInstance<StreamInfoItem>().filter { maxSeconds <= 0L || it.duration in 1..maxSeconds }.map { item ->
+        val first = extractor.initialPage
+        var found: List<org.schabi.newpipe.extractor.InfoItem> = first.items
+        var next = first.nextPage
+        var count = 1
+        while (count < pages && next != null) {
+            try {
+                val more = extractor.getPage(next)
+                found = found + more.items
+                next = more.nextPage
+            } catch (e: Exception) {
+                break
+            }
+            count += 1
+        }
+        return found.filterIsInstance<StreamInfoItem>().filter { maxSeconds <= 0L || it.duration in 1..maxSeconds }.map { item ->
             val address = item.url
             val id = if (sound) null else youtubeId(address)
             Hit(

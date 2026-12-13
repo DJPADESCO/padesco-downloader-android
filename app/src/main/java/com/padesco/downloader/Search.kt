@@ -247,6 +247,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
     LaunchedEffect(model.query, refresh) {
         val query = model.query
         if (model.searched == query && refresh == 0) return@LaunchedEffect
+        if (refresh == 0) Tube.pages = 1
         Taste.add(context, query)
         model.sourceNote = ""
         if (Parental.blockedText(context, query)) {
@@ -294,6 +295,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         if (clean.isEmpty()) return
         focusManager.clearFocus()
         text = clean
+        Tube.pages = 1
         model.query = clean
     }
     LaunchedEffect(text, focused) {
@@ -374,6 +376,14 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                     IconButton(onClick = { model.faves = Faves.toggle(context, hit) }) {
                         Icon(if (favorite) Ic.starFull else Ic.star, contentDescription = "Favori", tint = if (favorite) Orange else InkMain)
                     }
+                }
+            }
+            item {
+                OutlinedButton(onClick = {
+                    Tube.pages = minOf(Tube.pages + 1, 4)
+                    refresh += 1
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Voir plus de résultats", color = InkMain, maxLines = 1, softWrap = false)
                 }
             }
             item {
