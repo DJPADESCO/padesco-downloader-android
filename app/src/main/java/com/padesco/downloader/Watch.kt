@@ -60,6 +60,13 @@ import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.window.Dialog
 
 @Composable
 private fun Control(icon: ImageVector, label: String, size: Int = 52, on: Boolean = false, onClick: () -> Unit) {
@@ -95,6 +102,72 @@ private fun Option(text: String, on: Boolean = false, icon: ImageVector? = null,
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         Text(text, color = Color.White, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun Glass(icon: ImageVector, label: String, size: Int, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(Color(0x40FFFFFF)).clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size((size * 0.5f).dp)) }
+}
+
+@Composable
+private fun MoreButton(onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) { Text("\u22EF", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+private fun MenuLine(icon: ImageVector, text: String, value: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onClick() }.padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Text(text, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        if (value.isNotEmpty()) Text(value, color = Sky, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun SeekBar(fraction: Float, onDrag: (Float) -> Unit, onDone: (Float) -> Unit) {
+    val f = fraction.coerceIn(0f, 1f)
+    val drag = rememberUpdatedState(onDrag)
+    val done = rememberUpdatedState(onDone)
+    Box(
+        Modifier.fillMaxWidth().height(30.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { done.value((it.x / size.width).coerceIn(0f, 1f)) })
+            }
+            .pointerInput(Unit) {
+                var last = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        last = (it.x / size.width).coerceIn(0f, 1f)
+                        drag.value(last)
+                    },
+                    onDragEnd = { done.value(last) },
+                    onDragCancel = { done.value(last) },
+                    onHorizontalDrag = { change, _ ->
+                        last = (change.position.x / size.width).coerceIn(0f, 1f)
+                        drag.value(last)
+                    }
+                )
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF)))
+        Box(Modifier.fillMaxWidth(f).height(3.dp).background(Sky))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(f.coerceAtLeast(0.001f)))
+            Box(Modifier.size(13.dp).clip(CircleShape).background(Color.White))
+            Spacer(Modifier.weight((1f - f).coerceAtLeast(0.001f)))
+        }
     }
 }
 
@@ -177,8 +250,30 @@ fun WatchScreen(onBack: () -> Unit) {
         (activity as? MainActivity)?.refreshPip()
     }
 
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
-    Box(Modifier.weight(1f).fillMaxWidth()) {
+    var menu by remember { mutableStateOf(false) }
+    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val full = wide || landscape
+    DisposableEffect(full, video) {
+        val window = activity?.window
+        if (window != null) {
+            val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            if (full && video) {
+                bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            } else {
+                bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            if (window != null) {
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize()) {
+    Box(if (full || Playback.currentHit == null) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
         if (video) {
             AndroidView(
                 factory = { PlayerView(it).apply { useController = false } },
@@ -189,7 +284,7 @@ fun WatchScreen(onBack: () -> Unit) {
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
+        } else if (!Playback.preparing) {
             Box(Modifier.align(Alignment.Center).size(220.dp).clip(RoundedCornerShape(28.dp)).background(NavyLight), contentAlignment = Alignment.Center) {
                 Icon(Ic.note, contentDescription = null, tint = Sky, modifier = Modifier.size(90.dp))
             }
@@ -273,101 +368,182 @@ fun WatchScreen(onBack: () -> Unit) {
         if (locked) {
             if (visible) {
                 Box(Modifier.align(Alignment.CenterStart).padding(16.dp)) {
-                    Option("Déverrouiller", true) { locked = false }
+                    Option("D\u00e9verrouiller", true) { locked = false }
                 }
             }
         } else if (visible) {
-            Row(
-                Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color(0x99000000)).padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Control(Ic.back, "Retour", 44) { onBack() }
-                Text(Playback.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (item != null && !Kids.on) Control(Ic.share, "Envoyer", 44) { Library.share(context, item) }
-            }
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(formatDuration((drag?.let { (it * duration).toLong() } ?: position) / 1000.0), color = Color.White, fontSize = 13.sp)
-                    Text(formatDuration(duration / 1000.0), color = Color.White, fontSize = 13.sp)
+            if (!full) {
+                Row(
+                    Modifier.align(Alignment.TopStart).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)))
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Control(Ic.back, "Retour", 40) { onBack() }
+                    Spacer(Modifier.weight(1f))
+                    MoreButton { menu = true; touched += 1 }
                 }
-                Slider(
-                    value = drag ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
-                    onValueChange = { drag = it },
-                    onValueChangeFinished = {
-                        drag?.let { player?.seekTo((it * duration).toLong()) }
-                        drag = null
-                        touched += 1
-                    }
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    Control(Ic.previous, "Précédent") {
+                Row(
+                    Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(26.dp)
+                ) {
+                    Glass(Ic.previous, "Pr\u00e9c\u00e9dent", 40) {
                         Playback.skipPrevious(context)
                         touched += 1
                     }
-                    Skip10(false) { player?.seekBack(); touched += 1 }
-                    Control(if (Playback.playing) Ic.pause else Ic.play, "Lecture", 68, true) { Playback.toggle(); touched += 1 }
-                    Skip10(true) { player?.seekForward(); touched += 1 }
-                    Control(Ic.forward, "Suivant") {
+                    Glass(if (Playback.playing) Ic.pause else Ic.play, "Lecture", 56) { Playback.toggle(); touched += 1 }
+                    Glass(Ic.forward, "Suivant", 40) {
                         Playback.skipNext(context)
                         touched += 1
                     }
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Option("Vitesse ${if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()}x", speed != 1f, Ic.speed) {
-                        val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
-                        speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
-                        player?.setPlaybackSpeed(speed)
-                        touched += 1
-                    }
-                    Option(
-                        when (repeat) {
-                            Player.REPEAT_MODE_ONE -> "Répéter 1"
-                            Player.REPEAT_MODE_ALL -> "Répéter tout"
-                            else -> "Répéter"
-                        },
-                        repeat != Player.REPEAT_MODE_OFF,
-                        Ic.repeat
-                    ) {
-                        repeat = when (repeat) {
-                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                            else -> Player.REPEAT_MODE_OFF
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
+                        .padding(start = 12.dp, end = 4.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(formatDuration((drag?.let { (it * duration).toLong() } ?: position) / 1000.0), color = Color.White, fontSize = 11.sp)
+                        Text(" / " + formatDuration(duration / 1000.0), color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        if (video) {
+                            Control(Ic.expand, "Plein \u00e9cran", 32) {
+                                wide = true
+                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            }
                         }
-                        player?.repeatMode = repeat
+                    }
+                    Box(Modifier.padding(end = 8.dp)) {
+                        SeekBar(
+                            fraction = drag ?: if (duration > 0) (position.toFloat() / duration) else 0f,
+                            onDrag = { drag = it },
+                            onDone = {
+                                player?.seekTo((it * duration).toLong())
+                                drag = null
+                                touched += 1
+                            }
+                        )
+                    }
+                }
+            } else {
+            Row(
+                Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Control(Ic.back, "Retour", 44) { onBack() }
+                Text(Playback.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (item != null && !Kids.on) Control(Ic.share, "Envoyer", 44) { Library.share(context, item) }
+                MoreButton { menu = true; touched += 1 }
+            }
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 2.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatDuration((drag?.let { (it * duration).toLong() } ?: position) / 1000.0), color = Color.White, fontSize = 12.sp)
+                    Text(formatDuration(duration / 1000.0), color = Color.White, fontSize = 12.sp)
+                }
+                SeekBar(
+                    fraction = drag ?: if (duration > 0) (position.toFloat() / duration) else 0f,
+                    onDrag = { drag = it },
+                    onDone = {
+                        player?.seekTo((it * duration).toLong())
+                        drag = null
                         touched += 1
                     }
-                    Option("Aléatoire", shuffle, Ic.shuffle) {
-                        shuffle = !shuffle
-                        player?.shuffleModeEnabled = shuffle
-                        touched += 1
-                    }
-                    if (Playback.currentHit != null) {
-                        Option("À suivre", WatchPrefs.related, Ic.queue) {
-                            WatchPrefs.setRelated(context, !WatchPrefs.related)
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (video) Control(Ic.lock, "Verrouiller", 36) { locked = true } else Spacer(Modifier.size(36.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Control(Ic.previous, "Pr\u00e9c\u00e9dent", 36) {
+                            Playback.skipPrevious(context)
+                            touched += 1
+                        }
+                        Skip10(false) { player?.seekBack(); touched += 1 }
+                        Control(if (Playback.playing) Ic.pause else Ic.play, "Lecture", 56) { Playback.toggle(); touched += 1 }
+                        Skip10(true) { player?.seekForward(); touched += 1 }
+                        Control(Ic.forward, "Suivant", 36) {
+                            Playback.skipNext(context)
                             touched += 1
                         }
                     }
-                }
-                if (video) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Option("Pivoter", wide, Ic.rotate) {
+                    if (video) {
+                        Control(Ic.rotate, "Pivoter", 36) {
                             wide = !wide
                             activity?.requestedOrientation =
                                 if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                         }
-                        Option("Remplir", zoom, Ic.expand) { zoom = !zoom }
-                        Option("Verrouiller", false, Ic.lock) { locked = true }
-                        if (canPip) Option("Fenêtre", false, Ic.pip) { (activity as? MainActivity)?.enterPip() }
+                    } else {
+                        Spacer(Modifier.size(36.dp))
                     }
                 }
             }
         }
+            }
     }
-    if (!wide && !Playback.inPip && WatchPrefs.related) RelatedPanel(Modifier.height(260.dp))
+    if (!full && !Playback.inPip) {
+        val now = Playback.currentHit
+        if (now != null) WatchBelow(now, Modifier.weight(1f)) else if (WatchPrefs.related) RelatedPanel(Modifier.height(260.dp))
+    }
+    }
+    if (!full && !Playback.inPip) DownloadFab()
+    }
+    if (menu) {
+        Dialog(onDismissRequest = { menu = false }) {
+            Column(Modifier.clip(RoundedCornerShape(22.dp)).background(NavyLight).padding(8.dp)) {
+                MenuLine(Ic.speed, "Vitesse", if (speed == speed.toInt().toFloat()) speed.toInt().toString() + "x" else speed.toString() + "x") {
+                    val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
+                    speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
+                    player?.setPlaybackSpeed(speed)
+                }
+                MenuLine(
+                    Ic.repeat,
+                    "R\u00e9p\u00e9ter",
+                    when (repeat) {
+                        Player.REPEAT_MODE_ONE -> "Une fois"
+                        Player.REPEAT_MODE_ALL -> "Tout"
+                        else -> "Non"
+                    }
+                ) {
+                    repeat = when (repeat) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                    player?.repeatMode = repeat
+                }
+                MenuLine(Ic.shuffle, "Al\u00e9atoire", if (shuffle) "Oui" else "Non") {
+                    shuffle = !shuffle
+                    player?.shuffleModeEnabled = shuffle
+                }
+                if (Playback.currentHit != null) {
+                    MenuLine(Ic.queue, "\u00c0 suivre", if (WatchPrefs.related) "Oui" else "Non") {
+                        WatchPrefs.setRelated(context, !WatchPrefs.related)
+                    }
+                }
+                if (video) {
+                    MenuLine(Ic.rotate, "Pivoter", if (wide) "Paysage" else "Auto") {
+                        wide = !wide
+                        activity?.requestedOrientation =
+                            if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        menu = false
+                    }
+                    MenuLine(Ic.expand, "Remplir l'\u00e9cran", if (zoom) "Oui" else "Non") { zoom = !zoom }
+                    MenuLine(Ic.lock, "Verrouiller", "") {
+                        locked = true
+                        menu = false
+                    }
+                    if (canPip) MenuLine(Ic.pip, "Fen\u00eatre", "") {
+                        menu = false
+                        (activity as? MainActivity)?.enterPip()
+                    }
+                }
+            }
+        }
     }
 }
 

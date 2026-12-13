@@ -68,7 +68,7 @@ private val CatchScheme = lightColorScheme(
     outline = Color(0xFFB8C3DD)
 )
 
-private val endings = listOf(".m3u8", ".mpd", ".mp4", ".webm", ".mp3", ".m4a")
+private val endings = listOf(".m3u8", ".mpd", ".mp4", ".webm", ".mp3", ".m4a", ".mkv", ".mov", ".flac", ".opus")
 
 private fun isMedia(uri: Uri): Boolean {
     val path = uri.path?.lowercase() ?: return false
@@ -92,6 +92,12 @@ private fun isVideoPage(address: String): Boolean {
     }
 }
 
+private fun isPlaylist(address: String): Boolean {
+    val uri = Uri.parse(address)
+    val host = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return false
+    return host == "youtube.com" && (uri.path ?: "").startsWith("/playlist")
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun CatchScreen(model: AppModel, onClose: () -> Unit, onDownload: (String) -> Unit) {
@@ -111,6 +117,7 @@ private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String)
     var open by remember { mutableStateOf(false) }
     val media = remember { mutableStateListOf<String>() }
     var typed by remember { mutableStateOf(model.webUrl) }
+    var pageTitle by remember { mutableStateOf("") }
 
     fun moved(address: String) {
         if (address == page) return
@@ -118,6 +125,7 @@ private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String)
         typed = address
         model.webUrl = address
         media.clear()
+        pageTitle = ""
         locked = false
         open = false
     }
@@ -150,11 +158,7 @@ private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String)
                     if (text.isNotEmpty() && (Parental.blockedText(ctx, text) || Parental.blockedAddress(ctx, text))) {
                         blocked = true
                     } else if (text.isNotEmpty()) {
-                        val go = when {
-                            text.startsWith("http://", true) || text.startsWith("https://", true) -> text
-                            text.contains('.') && !text.contains(' ') -> "https://$text"
-                            else -> "https://duckduckgo.com/?q=" + URLEncoder.encode(text, "UTF-8")
-                        }
+                        val go = Explorer.resolve(ctx, text)
                         view?.loadUrl(go)
                     }
                 }),
@@ -175,6 +179,10 @@ private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String)
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
                         webChromeClient = object : WebChromeClient() {
+                            override fun onReceivedTitle(view: WebView, title: String) {
+                                pageTitle = title
+                            }
+
                             override fun onPermissionRequest(request: PermissionRequest) {
                                 if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID in request.resources) locked = true
                                 request.deny()
@@ -228,9 +236,22 @@ private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String)
                 Text("Bloqué par le contrôle parental.", color = InkAlert)
             } else if (locked) {
                 Text("Cette vidéo est protégée. PDL ne la télécharge pas.", color = InkAlert)
-            } else if (direct || media.isNotEmpty()) {
+            } else if (page.startsWith("http")) {
+                val label = if (isPlaylist(page)) "Playlist détectée" else if (direct) "Vidéo détectée" else if (media.isNotEmpty()) "${media.size} fichier(s) détecté(s)" else "Aucun fichier détecté pour l'instant"
+                Text(
+                    label + (if (pageTitle.isNotBlank() && (direct || isPlaylist(page))) " : " + pageTitle else ""),
+                    color = InkMain,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (open && !direct) {
                     LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                        item {
+                            Column(Modifier.fillMaxWidth().clickable { onDownload(page) }.padding(vertical = 8.dp)) {
+                                Text("Essayer la page entière", color = InkMain, maxLines = 1)
+                            }
+                        }
                         items(media) { address ->
                             val uri = Uri.parse(address)
                             val name = uri.lastPathSegment ?: address
@@ -249,14 +270,15 @@ private fun CatchBody(model: AppModel, onClose: () -> Unit, onDownload: (String)
                 Button(
                     onClick = {
                         when {
-                            direct -> onDownload(page)
+                            direct || isPlaylist(page) -> onDownload(page)
+                            media.isEmpty() -> onDownload(page)
                             media.size == 1 -> onDownload(media[0])
                             else -> open = !open
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
-                    Text(if (direct || media.size == 1) "Télécharger" else "Télécharger (${media.size} trouvés)")
+                    Text(if (isPlaylist(page)) "Télécharger la playlist" else if (direct || media.size <= 1) "Télécharger" else "Télécharger (${media.size} trouvés)")
                 }
             }
         }

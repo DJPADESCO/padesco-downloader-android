@@ -81,7 +81,58 @@ internal val Danger = Color(0xFFC62828)
 internal val Selected = Color(0xFFE3EBFF)
 
 class AppModel {
-    var screen by mutableStateOf("home")
+    private var saved: String? = null
+    private var savedTrail: List<String> = emptyList()
+    private val tabNames = listOf("download", "games", "me")
+    private val insideTabs = listOf("home", "download", "games", "me", "library", "settings", "privacy")
+    var autoPlay by mutableStateOf<Hit?>(null)
+    private var shown by mutableStateOf("home")
+    private val trail = ArrayList<String>()
+    var screen: String
+        get() = shown
+        set(raw) {
+            var value = raw
+            if (raw == "sample") {
+                val picked = hit
+                if (picked != null && !Kids.on) {
+                    autoPlay = picked
+                    value = "watch"
+                }
+            }
+            if (value == "home" && saved != null && shown in tabNames) {
+                val back = saved
+                saved = null
+                trail.clear()
+                trail.addAll(savedTrail)
+                shown = back ?: "home"
+                return
+            }
+            if (value in tabNames && shown !in insideTabs) {
+                saved = shown
+                savedTrail = ArrayList(trail)
+            }
+            if (value == shown) return
+            if (value == "home") {
+                trail.clear()
+            } else if (trail.lastOrNull() == value) {
+                trail.removeAt(trail.lastIndex)
+            } else {
+                trail.add(shown)
+                if (trail.size > 30) trail.removeAt(0)
+            }
+            shown = value
+        }
+
+    fun goBack() {
+        val now = shown
+        if (now == "download" || now == "games" || now == "me") {
+            screen = "home"
+            return
+        }
+        val before = trail.removeLastOrNull()
+        shown = before ?: (if (now == "library" || now == "settings") "me" else "home")
+        if (shown == "home") trail.clear()
+    }
     var mode by mutableStateOf("simple")
     var url by mutableStateOf("")
     var media by mutableStateOf<Media?>(null)
@@ -231,9 +282,19 @@ fun recommendations(media: Media, pro: Boolean, tier: Tier): List<Rec> {
     if (pro && best != null) list.add(video(best, "Meilleure qualité disponible"))
     if (fit != null && (!pro || fit != best)) list.add(video(fit, "Adapté à ton téléphone (${tier.name})"))
     if (!pro) {
+        if (best != null && best != fit) {
+            val heavy = side(best) > 1080
+            list.add(
+                Rec(
+                    "Qualité maximale · ${side(best)}p",
+                    if (heavy) "Fichier très lourd. Certains téléphones ne peuvent pas lire cette vidéo." else "Meilleure qualité, fichier plus lourd",
+                    Choice("video", best.height, format),
+                    best.size
+                )
+            )
+        }
         val light = media.rows.firstOrNull { fit != null && side(it) < side(fit) && side(it) <= 480 }
         if (light != null) list.add(video(light, "Économise ta connexion et ton espace"))
-        if (best != null && best != fit) list.add(video(best, "Meilleure qualité, fichier plus lourd"))
     }
     if (media.hasAudio) {
         list.add(Rec("Audio MP3 · 192 kbit/s", "Musique et podcasts, compatible partout", Choice("audio", null, "mp3", "192"), media.audioSize))
@@ -464,6 +525,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
             },
             modifier = Modifier.fillMaxWidth().tourTarget("home.url")
         )
+        HomeSuggestions(model, actions)
         if (model.url.isNotBlank()) {
             Button(
                 onClick = { actions.analyze() },
@@ -483,6 +545,7 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                 )
             }
         }
+        DiscoverChips()
         HomeCards(model, actions)
 
         if (model.analyzing || model.engineBusy) {

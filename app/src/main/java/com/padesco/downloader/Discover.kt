@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -189,6 +190,7 @@ object Taste {
 
 object Discover {
     var rows by mutableStateOf<List<Pair<String, List<Hit>>>>(emptyList())
+    var category by mutableStateOf("Tout")
     private var started = false
 
     private class Row(val title: String, val queries: List<String>, val fetch: (String) -> List<Hit>, val shorts: Boolean = false, val watch: Boolean = false, val source: String = "youtube")
@@ -213,6 +215,24 @@ object Discover {
         Row("Sur Dailymotion", listOf("clip musique", "humour", "actualité", "football"), { query -> Finder.dailymotion(query) }, watch = true, source = "dailymotion")
     )
 
+    suspend fun refresh(context: Context) {
+        started = false
+        context.getSharedPreferences("padesco", Context.MODE_PRIVATE).edit().remove("discover").apply()
+        load(context)
+    }
+
+    private fun local(context: Context): List<Row> {
+        val country = Countries.name(context)
+        val month = java.util.Calendar.getInstance().get(java.util.Calendar.MONTH)
+        val list = ArrayList<Row>()
+        if (month == 11) list.add(Row("Noël", listOf("chants de Noël", "musique de Noël", "film de Noël complet en français"), youtube))
+        if (month == 11 || month == 0) list.add(Row("Nouvel an", listOf("ambiance fête nouvel an", "meilleurs voeux nouvel an", "countdown nouvel an"), youtube))
+        list.add(Row("Chansons · $country", listOf("clip officiel musique $country", "top musique $country", "nouveauté chanson $country"), youtube))
+        list.add(Row("Humour · $country", listOf("humour $country sketch", "comédie $country"), youtube))
+        list.add(Row("Actualité · $country", listOf("actualité $country", "journal télévisé $country"), youtube, watch = true))
+        return list
+    }
+
     suspend fun load(context: Context) {
         if (started || Safe.on) return
         started = true
@@ -231,7 +251,7 @@ object Discover {
         } catch (e: Exception) {
         }
         if (recent) return
-        val wanted = ((Taste.pick(context)?.let { listOf(Row("Pour toi", listOf(it), youtube)) } ?: emptyList()) + pools).filter { !Sources.off(it.source) }
+        val wanted = ((Taste.pick(context)?.let { listOf(Row("Pour toi", listOf(it), youtube)) } ?: emptyList()) + local(context) + pools).filter { !Sources.off(it.source) }
         val results = arrayOfNulls<List<Hit>>(wanted.size)
         try {
             coroutineScope {
@@ -271,19 +291,26 @@ fun Shelf(title: String, hits: List<Hit>, model: AppModel, from: String = "home"
     Text(title, color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(hits) { hit ->
+            Column(Modifier.width(270.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(
-                Modifier.width(150.dp).clickable {
+                Modifier.clickable {
                     model.hit = hit
                     model.sampleFrom = from
                     model.screen = "sample"
                 },
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Thumbnail(hit.image, Modifier.fillMaxWidth().height(92.dp))
-                Text(hit.title, color = InkMain, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Thumbnail(hit.image, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                Text(hit.title, color = InkMain, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val line = hitStats(hit)
                 if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (hit.source == "Openverse" || hit.source == "Podcasts" || hit.source == "Audius") Text(hit.note, color = InkSoft, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (!(hit.watch || hit.source in Status.info.watchOnly)) {
+                OutlinedButton(onClick = { DownloadState.shared.value = hit.url }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Télécharger", color = InkMain, maxLines = 1, softWrap = false)
+                }
+            }
             }
         }
     }
@@ -311,10 +338,11 @@ fun DiscoverRows(model: AppModel) {
     StatusNotice(model)
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Features.discover) { if (Features.discover) Discover.load(context) }
-    if (Features.discover) Discover.rows.forEach { (title, hits) ->
+    if (Features.discover) Discover.rows.filter { Discover.category == "Tout" || it.first == Discover.category }.forEachIndexed { position, (title, hits) ->
         val shown = hits.filter { !Sources.disabled(it.source) }
-        if (shown.isNotEmpty()) Shelf(title, shown, model)
+        if (shown.isNotEmpty()) Rise(minOf(position, 5), 16.dp) { if (Discover.category == "Tout") Shelf(title, shown, model) else FeedList(title, shown, model) }
     }
+    if (Features.discover && !Safe.on) DiscoverRefresh()
 }
 
 @Composable

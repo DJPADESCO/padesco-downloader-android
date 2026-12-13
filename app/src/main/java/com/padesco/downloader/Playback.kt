@@ -171,6 +171,7 @@ object Playback {
         val before = currentHit
         preparing = true
         errorText = ""
+        if (currentHit?.url != hit.url) track(hit)
         scope.launch {
             var reason = ""
             val address = withContext(Dispatchers.IO) {
@@ -190,9 +191,9 @@ object Playback {
             }
             if (remember && before != null && before.url != hit.url) history.add(before)
             val kind = if (hit.audio) "audio" else "video"
-            open(context, listOf(Item(Uri.parse(address), hit.title, "$kind/*", 0L, kind, false)), 0)
+            open(context, listOf(Item(Uri.parse(address), hit.title, "$kind/*", 0L, kind, false)), 0, true)
             Taste.add(context, hit.title)
-            track(hit)
+            if (currentHit?.url != hit.url) track(hit)
         }
     }
 
@@ -231,9 +232,11 @@ object Playback {
         }
     }
 
-    fun open(context: Context, list: List<Item>, start: Int) {
-        currentHit = null
-        related = emptyList()
+    fun open(context: Context, list: List<Item>, start: Int, keep: Boolean = false) {
+        if (!keep) {
+            currentHit = null
+            related = emptyList()
+        }
         errorText = ""
         retries = 0
         val run = {

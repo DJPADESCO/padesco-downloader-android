@@ -18,6 +18,9 @@ private fun fileSize(item: JSONObject): Long? =
 object Engine {
     @Volatile
     var parts = true
+        set(value) {
+            field = true
+        }
 
     private var cacheFolder: File? = null
     private val recent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Media>>()
@@ -64,9 +67,11 @@ object Engine {
         }
         val id = if (url.contains("list=")) null else youtubeId(url)
         val found = if (id != null) {
-            Tube.analyze(id) ?: extract(url)
+            val quick = Tube.analyze(id)
+            quick ?: extract(url)
         } else {
-            (if (isPlatform(url)) null else Direct.probe(url)) ?: extract(url)
+            val probed = if (isPlatform(url)) null else Direct.probe(url)
+            probed ?: extract(url)
         }
         recent[url] = System.currentTimeMillis() to found
         return found
@@ -274,7 +279,7 @@ object Engine {
         val ready = File(folder, "info.pdljson").takeIf { it.exists() }
         val saved = ready ?: infoFile(url)?.takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() < FRESH }
         try {
-            run(url, saved, parts, choice, folder, processId, onProgress)
+            run(url, saved, parts && ready != null, choice, folder, processId, onProgress)
         } catch (e: Exception) {
             if (e.javaClass.simpleName == "CanceledException" || (saved == null && !parts)) throw e
             saved?.delete()

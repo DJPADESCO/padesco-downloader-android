@@ -13,7 +13,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = 36
-        versionName = "0.21.2"
+        versionName = "0.22.0"
     }
 
     val keystore = System.getenv("KEYSTORE_FILE")

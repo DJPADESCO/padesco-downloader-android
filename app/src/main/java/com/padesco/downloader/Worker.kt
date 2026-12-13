@@ -36,7 +36,7 @@ object Worker {
 
     private fun single(context: Context, url: String, choice: Choice, shouldStop: () -> Boolean, update: (Float, String) -> Unit): String {
         val folder = tempFolder(context, tag(url, choice))
-        val file = fetch(url, choice, folder, "", shouldStop, update)
+        val file = fetch(context, url, choice, folder, "", shouldStop, update)
         val shown = Saver.save(context, file, subfolder(choice.kind), file.name)
         folder.deleteRecursively()
         return shown
@@ -54,7 +54,7 @@ object Worker {
             }
             val folder = tempFolder(context, tag(link, choice))
             try {
-                val file = fetch(link, choice, folder, " ${index + 1}/${urls.size}", shouldStop, update)
+                val file = fetch(context, link, choice, folder, " ${index + 1}/${urls.size}", shouldStop, update)
                 Saver.save(context, file, subfolder(choice.kind), file.name)
                 JobStore.markDone(context, link)
                 folder.deleteRecursively()
@@ -71,11 +71,13 @@ object Worker {
         return "$done sur ${urls.size} élément(s)"
     }
 
-    private fun fetch(url: String, choice: Choice, folder: File, prefix: String, shouldStop: () -> Boolean, update: (Float, String) -> Unit): File {
+    private fun fetch(context: Context, url: String, choice: Choice, folder: File, prefix: String, shouldStop: () -> Boolean, update: (Float, String) -> Unit): File {
         val id = "p" + System.nanoTime()
         current = id
         try {
             Meter.reset()
+            val quick = Fast.fetch(context, url, choice, folder, shouldStop) { value, text -> update(value, text + prefix) }
+            if (quick != null) return quick
             if (Engine.parts) {
                 try {
                     Engine.prefetch(url, choice, folder, shouldStop) { update(it, "Téléchargement$prefix") }

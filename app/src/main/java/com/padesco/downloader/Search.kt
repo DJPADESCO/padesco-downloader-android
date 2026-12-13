@@ -13,6 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -82,6 +90,13 @@ object Finder {
         "Jamendo" to Extra::jamendo
     )
 
+    private fun boost(name: String): Double = when (name) {
+        "YouTube" -> 1.0
+        "SoundCloud" -> 0.3
+        "Dailymotion" -> 0.1
+        else -> 0.0
+    }
+
     fun mix(found: Map<String, List<Hit>>): List<Hit> {
         val scored = ArrayList<Pair<Double, Hit>>()
         sources.forEach { (name, _) ->
@@ -90,7 +105,7 @@ object Finder {
             list.forEachIndexed { index, hit ->
                 val position = 1.0 - index.toDouble() / maxOf(list.size, 1)
                 val popular = if (hit.views >= 0 && top > 0) Math.log10(hit.views + 1.0) / Math.log10(top + 1.0) else position * 0.5
-                scored.add((0.6 * position + 0.4 * popular) to hit)
+                scored.add((0.6 * position + 0.4 * popular + boost(name)) to hit)
             }
         }
         return scored.sortedByDescending { it.first }.map { it.second }.distinctBy { it.url }
@@ -125,6 +140,21 @@ object Finder {
             seconds.takeIf { it > 0 }?.let { formatDuration(it.toDouble()) },
             author?.ifEmpty { null }
         ).joinToString(" · ")
+
+    fun suggest(query: String): List<String> {
+        val connection = URL("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=fr&q=" + encode(query)).openConnection() as HttpURLConnection
+        connection.connectTimeout = 4000
+        connection.readTimeout = 4000
+        return try {
+            val raw = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val list = org.json.JSONArray(raw).getJSONArray(1)
+            (0 until list.length()).map { list.getString(it) }.take(8)
+        } catch (e: Exception) {
+            emptyList()
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     fun archive(query: String): List<Hit> {
         val words = query.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
@@ -213,9 +243,11 @@ object Finder {
 @Composable
 fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(model.query) {
+    var refresh by remember { mutableStateOf(0) }
+    LaunchedEffect(model.query, refresh) {
         val query = model.query
-        if (model.searched == query) return@LaunchedEffect
+        if (model.searched == query && refresh == 0) return@LaunchedEffect
+        if (refresh == 0) Tube.pages = 1
         Taste.add(context, query)
         model.sourceNote = ""
         if (Parental.blockedText(context, query)) {
@@ -254,9 +286,66 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         }
         model.searching = false
     }
-    val shown = model.hits.filter { model.kind == "all" || it.audio == (model.kind == "audio") }
+    val focusManager = LocalFocusManager.current
+    var text by remember(model.query) { mutableStateOf(model.query) }
+    var focused by remember { mutableStateOf(false) }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    fun submit(value: String) {
+        val clean = value.trim()
+        if (clean.isEmpty()) return
+        focusManager.clearFocus()
+        text = clean
+        Tube.pages = 1
+        model.query = clean
+    }
+    LaunchedEffect(text, focused) {
+        if (!focused || text.isBlank() || Kids.on) {
+            suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(250)
+        suggestions = withContext(Dispatchers.IO) { Finder.suggest(text.trim()) }.filter { !Parental.blockedText(context, it) }
+    }
+    val shown = model.hits.filter { model.kind == "all" || (model.kind == "audio" && (it.audio || it.source == "YouTube")) || (model.kind == "video" && !it.audio) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TopBar(model.query) { onBack() }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconButton(onClick = { onBack() }, modifier = Modifier.size(36.dp)) {
+                Icon(Ic.back, contentDescription = "Retour", tint = InkMain, modifier = Modifier.size(20.dp))
+            }
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                shape = RoundedCornerShape(28.dp),
+                placeholder = { Text("Chercher une vidéo ou une chanson", color = Grey, maxLines = 1) },
+                leadingIcon = { Icon(Ic.search, contentDescription = null, tint = InkSoft) },
+                trailingIcon = {
+                    if (text.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { text = "" }, modifier = Modifier.size(32.dp)) {
+                            Icon(Ic.close, contentDescription = "Effacer", tint = InkSoft, modifier = Modifier.size(18.dp))
+                        }
+                        Box(Modifier.padding(end = 6.dp, start = 2.dp)) { Round(Ic.search, "Chercher", Orange, Navy) { submit(text) } }
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submit(text) }),
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }
+            )
+        }
+        if (focused) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(suggestions) { word ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { submit(word) }.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Ic.search, contentDescription = null, tint = InkSoft, modifier = Modifier.size(20.dp))
+                        Text(word, color = InkMain, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("all" to "Tout", "audio" to "Chansons", "video" to "Vidéos").forEach { (value, label) ->
                 FilterChip(selected = model.kind == value, onClick = { model.kind = value }, label = { Text(label, maxLines = 1, softWrap = false) })
@@ -267,26 +356,19 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         if (model.sourceNote.isNotEmpty()) Text(model.sourceNote, color = InkSoft, fontSize = 13.sp)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(shown) { hit ->
-                val favorite = model.faves.any { it.url == hit.url }
-                Row(
-                    Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Color.White).clickable {
-                        model.hit = hit
-                        model.sampleFrom = "results"
-                        model.screen = "sample"
-                    }.padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Thumbnail(hit.image, Modifier.width(140.dp).height(88.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(hit.title, color = InkMain, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(hit.note, color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val line = hitStats(hit)
-                        if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    IconButton(onClick = { model.faves = Faves.toggle(context, hit) }) {
-                        Icon(if (favorite) Ic.starFull else Ic.star, contentDescription = "Favori", tint = if (favorite) Orange else InkMain)
-                    }
+                VideoCard(hit, model, "results")
+            }
+            item {
+                OutlinedButton(onClick = {
+                    Tube.pages = minOf(Tube.pages + 1, 4)
+                    refresh += 1
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Voir plus de résultats", color = InkMain, maxLines = 1, softWrap = false)
+                }
+            }
+            item {
+                OutlinedButton(onClick = { refresh += 1 }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Actualiser les résultats", color = InkMain, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -303,6 +385,7 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
             ).forEach { (label, address) ->
                 OutlinedButton(onClick = { model.openWeb(address) }) { Text(label, color = InkMain, maxLines = 1, softWrap = false) }
             }
+        }
         }
     }
 }
