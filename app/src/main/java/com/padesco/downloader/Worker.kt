@@ -76,7 +76,6 @@ object Worker {
         current = id
         try {
             Meter.reset()
-            Trace.mark("Telechargement : debut (parties : " + Engine.parts + ")")
             val quick = Fast.fetch(context, url, choice, folder, shouldStop) { value, text -> update(value, text + prefix) }
             if (quick != null) return quick
             if (Engine.parts) {
@@ -85,7 +84,6 @@ object Worker {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Trace.mark("Mode en parties echoue : " + e.javaClass.simpleName + " " + (e.message ?: "").take(80))
                     folder.listFiles()?.forEach { it.delete() }
                     Meter.reset()
                 }

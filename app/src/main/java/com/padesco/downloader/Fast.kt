@@ -46,11 +46,9 @@ object Fast {
         val video = choice.kind == "video" && (choice.format == "mp4" || choice.format == "mkv" || choice.format == "avi" || choice.format == "original")
         val audio = choice.kind == "audio" && (choice.format == "original" || choice.format == "m4a" || choice.format == "opus" || choice.format == "mp3" || choice.format == "wav" || choice.format == "flac")
         if (!video && !audio) return null
-        Trace.mark("Voie rapide : debut")
         try {
             Tube.prepare()
             val info = StreamInfo.getInfo("https://www.youtube.com/watch?v=$id")
-            Trace.mark("Voie rapide : liens obtenus")
             val audios = info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.content.startsWith("http") }
             val videos = info.videoOnlyStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.content.startsWith("http") }
             val title = clean(info.name)
@@ -83,11 +81,8 @@ object Fast {
                     }
                     val mp4 = container == "mp4"
                     val chosenAudio = (if (mp4) m4a else bestAudio(audios)) ?: return null
-                    Trace.mark("Voie rapide : image " + chosenVideo.height + "p, son " + chosenAudio.averageBitrate + " kbit/s")
                     val v = grab(chosenVideo.content, folder, "v." + (chosenVideo.format?.suffix ?: "mp4"), shouldStop, update)
-                    Trace.mark("Voie rapide : image telechargee")
                     val a = grab(chosenAudio.content, folder, "a." + (chosenAudio.format?.suffix ?: "m4a"), shouldStop, update)
-                    Trace.mark("Voie rapide : son telecharge")
                     if (shouldStop()) throw CancellationException("arrêté")
                     update(100f, "Traitement du fichier...")
                     val out = File(folder, title + " [" + id + "] " + chosenVideo.height + "p." + container)
@@ -100,11 +95,9 @@ object Fast {
                     ffmpeg(context, args)
                     v.delete()
                     a.delete()
-                    Trace.mark("Voie rapide : assemblage termine")
                     return out
                 }
                 val chosen = (if (choice.format == "m4a") bestAudio(audios.filter { it.format == MediaFormat.M4A }) else if (choice.format == "opus") bestAudio(audios.filter { it.format == MediaFormat.WEBMA_OPUS }) else bestAudio(audios)) ?: return null
-                Trace.mark("Voie rapide : son " + chosen.averageBitrate + " kbit/s")
                 val encoder = when (choice.format) {
                     "mp3" -> listOf("-c:a", "libmp3lame", "-b:a", choice.bitrate + "k")
                     "wav" -> listOf("-c:a", "pcm_s16le")
@@ -124,14 +117,12 @@ object Fast {
                     args.add(out.absolutePath)
                     ffmpeg(context, args)
                     a.delete()
-                    Trace.mark("Voie rapide : conversion terminee")
                     return out
                 }
                 val suffix = chosen.format?.suffix ?: "m4a"
                 val file = grab(chosen.content, folder, "a.$suffix", shouldStop, update)
                 val out = File(folder, title + " [" + id + "]." + suffix)
                 if (!file.renameTo(out)) throw IOException("fichier illisible")
-                Trace.mark("Voie rapide : son termine")
                 return out
             } finally {
                 Direct.forceSplit = false
@@ -139,9 +130,7 @@ object Fast {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Trace.mark("Voie rapide : echec " + e.javaClass.simpleName + " " + (e.message ?: "").take(120))
         } catch (e: LinkageError) {
-            Trace.mark("Voie rapide : echec " + e.javaClass.simpleName)
         }
         folder.listFiles()?.forEach { it.delete() }
         Meter.reset()
