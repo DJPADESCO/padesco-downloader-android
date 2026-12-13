@@ -270,8 +270,9 @@ fun WatchScreen(onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
-    Box(if (full || !video || !WatchPrefs.related) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize()) {
+    Box(if (full || Playback.currentHit == null) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
         if (video) {
             AndroidView(
                 factory = { PlayerView(it).apply { useController = false } },
@@ -377,13 +378,6 @@ fun WatchScreen(onBack: () -> Unit) {
             ) {
                 Control(Ic.back, "Retour", 44) { onBack() }
                 Text(Playback.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                val hitNow = Playback.currentHit
-                if (hitNow != null && !Kids.on && !(hitNow.watch || hitNow.source in Status.info.watchOnly)) {
-                    Control(Ic.download, "T\u00e9l\u00e9charger", 44) {
-                        Quiet.analyze(hitNow.url, hitNow.title)
-                        touched += 1
-                    }
-                }
                 if (item != null && !Kids.on) Control(Ic.share, "Envoyer", 44) { Library.share(context, item) }
                 MoreButton { menu = true; touched += 1 }
             }
@@ -435,7 +429,12 @@ fun WatchScreen(onBack: () -> Unit) {
             }
         }
     }
-    if (!full && !Playback.inPip && WatchPrefs.related) RelatedPanel(if (video) Modifier.weight(1f) else Modifier.height(260.dp))
+    if (!full && !Playback.inPip) {
+        val now = Playback.currentHit
+        if (now != null) WatchBelow(now, Modifier.weight(1f)) else if (WatchPrefs.related) RelatedPanel(Modifier.height(260.dp))
+    }
+    }
+    if (!full && !Playback.inPip) DownloadFab()
     }
     if (menu) {
         Dialog(onDismissRequest = { menu = false }) {
