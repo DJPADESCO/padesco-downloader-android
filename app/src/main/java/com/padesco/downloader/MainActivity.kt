@@ -594,7 +594,11 @@ fun App() {
             Toast.makeText(context, "Le moteur d\u00e9marre encore. R\u00e9essaie dans un instant.", Toast.LENGTH_SHORT).show()
             return
         }
-        if (Quiet.jobs.any { it.link == link }) return
+        val existing = Quiet.jobs.firstOrNull { it.link == link }
+        if (existing != null) {
+            if (existing.state == "later") existing.state = "ready"
+            return
+        }
         val job = QuietJob(link, title)
         Quiet.jobs.add(job)
         job.task = scope.launch {

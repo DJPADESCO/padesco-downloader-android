@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -67,43 +70,111 @@ object Quiet {
 @Composable
 fun QuietHost() {
     val ready = Quiet.jobs.firstOrNull { it.state == "ready" }
+    var showRun by remember { mutableStateOf(false) }
+    var showLater by remember { mutableStateOf(false) }
+    val running = Quiet.jobs.filter { it.state == "run" }
+    val waiting = Quiet.jobs.filter { it.state == "later" }
+    val failed = Quiet.jobs.filter { it.state == "error" }
+    if (running.isEmpty()) showRun = false
+    if (waiting.isEmpty()) showLater = false
+    failed.forEach { job ->
+        key(job) {
+            LaunchedEffect(job.state) {
+                delay(6000)
+                Quiet.jobs.remove(job)
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp, start = 12.dp, end = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Quiet.jobs.toList().filter { it.state != "ready" }.forEach { job ->
-                key(job) {
-                    LaunchedEffect(job.state) {
-                        if (job.state == "error") {
-                            delay(6000)
-                            Quiet.jobs.remove(job)
+            failed.forEach { job ->
+                Text(
+                    job.message,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(22.dp)).background(NavyLight).padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+            if (running.isNotEmpty()) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(22.dp)).background(NavyLight).clickable { showRun = !showRun }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = Sky, strokeWidth = 2.dp)
+                    Text(
+                        if (running.size == 1) "Analyse : " + running[0].title else running.size.toString() + " analyses en cours",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 240.dp)
+                    )
+                    Text(if (showRun) "Masquer" else "Voir", color = Sky, fontSize = 12.sp)
+                }
+            }
+            if (showRun) {
+                Column(
+                    Modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(20.dp)).background(NavyLight).padding(12.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    running.forEach { job ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(job.title, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Icon(
+                                Ic.close,
+                                contentDescription = "Annuler",
+                                tint = Color.White,
+                                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable {
+                                    job.task?.cancel()
+                                    Quiet.jobs.remove(job)
+                                }.padding(7.dp)
+                            )
                         }
                     }
-                    Row(
-                        Modifier.clip(RoundedCornerShape(22.dp)).background(NavyLight).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (job.state == "run") CircularProgressIndicator(Modifier.size(16.dp), color = Sky, strokeWidth = 2.dp)
-                        Text(
-                            if (job.state == "run") "Analyse : " + job.title else job.message,
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 260.dp)
-                        )
-                        Icon(
-                            Ic.close,
-                            contentDescription = "Annuler",
-                            tint = Color.White,
-                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable {
-                                job.task?.cancel()
-                                Quiet.jobs.remove(job)
-                            }.padding(7.dp)
-                        )
+                }
+            }
+            if (waiting.isNotEmpty()) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(22.dp)).background(NavyLight).clickable { showLater = !showLater }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (waiting.size == 1) "1 analyse prête" else waiting.size.toString() + " analyses prêtes",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(if (showLater) "Masquer" else "Voir", color = Sky, fontSize = 12.sp)
+                }
+            }
+            if (showLater) {
+                Column(
+                    Modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(20.dp)).background(NavyLight).padding(12.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    waiting.forEach { job ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(job.title, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = {
+                                    Quiet.jobs.remove(job)
+                                    job.start?.invoke()
+                                }) { Text("Télécharger", color = Sky, maxLines = 1) }
+                                TextButton(onClick = {
+                                    Quiet.jobs.remove(job)
+                                    job.choose?.invoke()
+                                }) { Text("Format", color = Sky, maxLines = 1) }
+                                TextButton(onClick = { Quiet.jobs.remove(job) }) { Text("Retirer", color = Sky, maxLines = 1) }
+                            }
+                        }
                     }
                 }
             }
@@ -139,7 +210,7 @@ fun QuietHost() {
         }
     }
     if (ready != null) {
-        Dialog(onDismissRequest = { Quiet.jobs.remove(ready) }) {
+        Dialog(onDismissRequest = { ready.state = "later" }) {
             Column(
                 Modifier.clip(RoundedCornerShape(24.dp)).background(NavyLight).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -160,7 +231,7 @@ fun QuietHost() {
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Choisir le format", color = Color.White, maxLines = 1) }
-                TextButton(onClick = { Quiet.jobs.remove(ready) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                TextButton(onClick = { ready.state = "later" }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Text("Plus tard", color = Sky)
                 }
             }
