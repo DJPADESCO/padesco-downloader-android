@@ -50,8 +50,16 @@ object UrlGuard {
 object Direct {
     private const val AGENT = "Mozilla/5.0"
 
+    private val force = ThreadLocal<Boolean>()
+
+    var forceSplit: Boolean
+        get() = force.get() == true
+        set(value) {
+            force.set(value)
+        }
+
     @Volatile
-    var forceSplit = false
+    var connections = 6
 
     private fun open(url: String, method: String, offset: Long = 0, end: Long = -1, headers: Map<String, String> = emptyMap()): HttpURLConnection {
         var current = url
@@ -127,16 +135,17 @@ object Direct {
     }
 
     private fun segmented(source: String, folder: File, name: String, total: Long, headers: Map<String, String>, shouldStop: () -> Boolean, onProgress: (Float) -> Unit): File {
-        val count = 6
+        val count = connections
+        val meter = Meter.current
         val size = total / count
-        val pieces = (0 until count).map { File(folder, "$name.$total.$it.part") }
+        val pieces = (0 until count).map { File(folder, "$name.$total.$count.$it.part") }
         val lengths = LongArray(count) { if (pieces[it].exists()) pieces[it].length() else 0L }
         val failure = AtomicReference<Exception?>(null)
         val lock = Any()
         fun full(index: Int) = if (index == count - 1) total - size * (count - 1) else size
         fun report() = synchronized(lock) {
             val done = lengths.sum()
-            Meter.set(done, total, (0 until count).map { lengths[it].toFloat() / full(it) })
+            meter.set(done, total, (0 until count).map { lengths[it].toFloat() / full(it) })
             onProgress(done * 100f / total)
         }
         report()

@@ -11,11 +11,8 @@ import java.io.IOException
 import java.util.concurrent.CancellationException
 
 object Worker {
-    @Volatile
-    private var current: String? = null
-
     fun cancelCurrent() {
-        current?.let { YoutubeDL.getInstance().destroyProcessById(it) }
+        Meter.cancelAll()
     }
 
     fun perform(context: Context, request: JobRequest, shouldStop: () -> Boolean, update: (Float, String) -> Unit): String {
@@ -73,7 +70,8 @@ object Worker {
 
     private fun fetch(context: Context, url: String, choice: Choice, folder: File, prefix: String, shouldStop: () -> Boolean, update: (Float, String) -> Unit): File {
         val id = "p" + System.nanoTime()
-        current = id
+        val meter = Meter.current
+        meter.processId = id
         try {
             Meter.reset()
             val quick = Fast.fetch(context, url, choice, folder, shouldStop) { value, text -> update(value, text + prefix) }
@@ -100,7 +98,7 @@ object Worker {
             if (shouldStop()) throw CancellationException("arrêté")
             throw e
         } finally {
-            current = null
+            meter.processId = null
         }
     }
 

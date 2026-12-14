@@ -315,9 +315,7 @@ fun App() {
 
     LaunchedEffect(Unit) {
         model.interrupted = JobStore.wasInterrupted(context) && DownloadState.flow.value.state == "idle"
-        if (DownloadState.queue.value.isEmpty() && DownloadState.flow.value.state != "running") {
-            DownloadState.queue.value = JobStore.loadQueue(context)
-        }
+        DownloadHub.init(context)
         model.engineBusy = true
         model.engine = "Préparation du moteur..."
         try {
@@ -440,9 +438,7 @@ fun App() {
         model.url = ""
         model.interrupted = false
         model.message = ""
-        DownloadState.flow.value = DownloadStatus("running", 0f, "Démarrage...")
-        DownloadState.pending = request
-        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        DownloadHub.submit(context, request)
         if (model.screen == "result") {
             model.goBack()
             Quiet.say("T\u00e9l\u00e9chargement lanc\u00e9 \u00b7 retrouve-le dans T\u00e9l\u00e9chargements")
@@ -461,14 +457,6 @@ fun App() {
         val request = JobRequest(model.url.trim(), current, model.choice, urls)
         if (model.wifiOnly && Bonus.metered(context)) {
             model.message = "Wi-Fi seulement est activé. Connecte-toi à un Wi-Fi."
-            return
-        }
-        if (DownloadState.flow.value.state == "running") {
-            DownloadState.queue.value = DownloadState.queue.value + request
-            JobStore.saveQueue(context, DownloadState.queue.value)
-            Quiet.say("Ajout\u00e9 \u00e0 la file d'attente \u00b7 retrouve-le dans T\u00e9l\u00e9chargements")
-            model.url = ""
-            if (model.screen == "result") model.goBack()
             return
         }
         scope.launch {
@@ -561,21 +549,13 @@ fun App() {
     fun startQuiet(request: JobRequest) {
         model.lastRequest = request
         model.interrupted = false
-        DownloadState.flow.value = DownloadStatus("running", 0f, "D\u00e9marrage...")
-        DownloadState.pending = request
-        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        DownloadHub.submit(context, request)
         Quiet.say("T\u00e9l\u00e9chargement lanc\u00e9 \u00b7 retrouve-le dans T\u00e9l\u00e9chargements")
     }
 
     fun downloadQuiet(request: JobRequest) {
         if (model.wifiOnly && Bonus.metered(context)) {
             Toast.makeText(context, "Wi-Fi seulement est activ\u00e9. Connecte-toi \u00e0 un Wi-Fi.", Toast.LENGTH_LONG).show()
-            return
-        }
-        if (DownloadState.flow.value.state == "running") {
-            DownloadState.queue.value = DownloadState.queue.value + request
-            JobStore.saveQueue(context, DownloadState.queue.value)
-            Quiet.say("Ajout\u00e9 \u00e0 la file d'attente \u00b7 retrouve-le dans T\u00e9l\u00e9chargements")
             return
         }
         scope.launch {
@@ -755,11 +735,7 @@ fun App() {
         },
         download = { download() },
         retry = { (model.lastRequest ?: JobStore.last(context))?.let { startJob(it) } },
-        stop = {
-            context.startService(
-                Intent(context, DownloadService::class.java).setAction(DownloadService.ACTION_STOP)
-            )
-        },
+        stop = { DownloadHub.stopAll() },
         back = { model.screen = "home" },
         showProgress = { model.screen = "download" },
         newDownload = {
@@ -775,8 +751,7 @@ fun App() {
         resume = { JobStore.last(context)?.let { startJob(it) } },
         ignore = {
             JobStore.end(context)
-            DownloadState.queue.value = emptyList()
-            JobStore.saveQueue(context, emptyList())
+            DownloadHub.clear(setOf("stopped", "error"))
             model.interrupted = false
         },
         checkUpdate = { checkUpdate(true) },
@@ -814,7 +789,7 @@ fun App() {
                         when (screen) {
                             "analyze" -> AnalyzeScreen(model)
                             "result" -> ResultScreen(model, status, actions)
-                            "download" -> if (status.state == "idle") IdleDownloads(model) else ProgressScreen(model, status, actions)
+                            "download" -> DownloadsScreen(model, actions)
                             "player" -> PlayerScreen(model) { model.goBack() }
                             "library" -> LibraryScreen(model)
                             "me" -> MeScreen(model, actions)

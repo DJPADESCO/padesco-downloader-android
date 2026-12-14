@@ -304,13 +304,15 @@ object Engine {
             request.addOption("--concurrent-fragments", "4")
             request.addOption("--progress")
             request.addOption("--downloader", "libaria2c.so")
-            request.addOption("--external-downloader-args", "aria2c:\"-x 8 -s 8 -k 1M --summary-interval=1\"")
+            val conns = if (Direct.connections > 6) 16 else 8
+            request.addOption("--external-downloader-args", "aria2c:\"-x $conns -s $conns -k 1M --summary-interval=1\"")
         }
+        val meter = Meter.current
         YoutubeDL.getInstance().execute(
             request = request,
             processId = processId,
             callback = { progress, _, line ->
-                Meter.read(line, progress)
+                meter.read(line, progress)
                 val processing = line.startsWith("[Merger]") || line.startsWith("[ExtractAudio]") ||
                     line.startsWith("[VideoRemuxer]") || line.startsWith("[VideoConvertor]") ||
                     line.startsWith("[Metadata]")

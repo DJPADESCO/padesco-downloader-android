@@ -5,215 +5,102 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 class DownloadService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var job: Job? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var watcher: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private var ticker: Job? = null
-
-    @Volatile
-    private var label = "Démarrage..."
-
-    @Volatile
-    private var stopped = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            DownloadState.queue.value = emptyList()
-            JobStore.saveQueue(this, emptyList())
-            stopped = true
-            Worker.cancelCurrent()
+            DownloadHub.stopAll()
+            if (watcher?.isActive != true) stopSelf()
             return START_NOT_STICKY
         }
-        val request = DownloadState.pending
+        val legacy = DownloadState.pending
         DownloadState.pending = null
-        if (request != null) DownloadState.title = request.media.title
-        if (request == null) {
-            if (job?.isActive != true) stopSelf()
-            return START_NOT_STICKY
-        }
-        if (job?.isActive == true) return START_NOT_STICKY
-        createChannels()
+        if (legacy != null) DownloadHub.submit(this, legacy, false)
+        ensureChannels(this)
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Démarrage..."), type)
-        acquireWakeLock()
-        Voice.enabled = getSharedPreferences("padesco", MODE_PRIVATE).getBoolean("voice", true)
-        Voice.say(this, "debut")
-        begin(request)
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, waiting(), type)
+        if (wakeLock == null) acquireWakeLock()
+        if (watcher?.isActive != true) {
+            watcher = scope.launch {
+                DownloadHub.items.collect { list -> change(list) }
+            }
+        }
         return START_NOT_STICKY
     }
 
-    private fun begin(request: JobRequest) {
-        DownloadState.title = request.media.title
-        stopped = false
-        JobStore.begin(this, request)
-        DownloadState.flow.value = DownloadStatus("running", 0f, "Démarrage...")
-        Meter.reset()
-        label = "Démarrage..."
-        ticker?.cancel()
-        ticker = scope.launch { tick() }
-        job = scope.launch { work(request) }
-    }
-
-    private fun work(request: JobRequest) {
-        var outcome = "error"
-        var message: String
-        try {
-            message = Worker.perform(applicationContext, request, { stopped }, { percent, label -> publish(percent, label) })
-            outcome = "done"
-        } catch (e: CancellationException) {
-            outcome = "stopped"
-            message = "Téléchargement arrêté."
-        } catch (e: Exception) {
-            message = Errors.explain(applicationContext, e)
+    private fun change(list: List<DlItem>) {
+        val active = list.filter { it.state == "running" || it.state == "queued" }
+        if (active.isEmpty()) {
+            wakeLock?.let { if (it.isHeld) it.release() }
+            wakeLock = null
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+            watcher?.cancel()
+            stopSelf()
+            return
         }
-        finish(outcome, message)
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, progress(active))
     }
 
-    private fun publish(percent: Float, text: String) {
-        label = text
-        if (percent > 0f && Meter.total == 0L) Meter.percent = percent
-    }
-
-    private suspend fun tick() {
-        var last = 0L
-        var lastPercent = 0f
-        var quiet = 0
-        var speed = 0L
-        while (true) {
-            delay(1000)
-            val received = Meter.received
-            val percent = Meter.percent
-            val moved = received != last || percent != lastPercent
-            speed = if (received > last) received - last else if (moved) speed else 0L
-            quiet = if (moved || !label.startsWith("Téléchargement")) 0 else quiet + 1
-            last = received
-            lastPercent = percent
-            val shown = if (label == "Démarrage..." && (percent > 0f || received > 0L)) "Téléchargement" else label
-            val status = DownloadStatus("running", percent, shown, received, Meter.total, speed, quiet, Meter.parts)
-            DownloadState.flow.value = status
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, progress(status))
-        }
-    }
-
-    private fun progress(status: DownloadStatus): Notification {
+    private fun progress(active: List<DlItem>): Notification {
         val stop = PendingIntent.getService(
             this, 1,
             Intent(this, DownloadService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE
         )
-        val text = describe(status)
-        val builder = NotificationCompat.Builder(this, CHANNEL_PROGRESS)
+        val running = active.filter { it.state == "running" }
+        val queued = active.size - running.size
+        val first = running.firstOrNull()
+        val title = if (active.size == 1) active[0].request.media.title else "PDL · ${active.size} téléchargements"
+        val text = if (active.size == 1) {
+            if (first != null) describe(first.status()) else "En attente"
+        } else {
+            "${running.size} en cours" + (if (queued > 0) " · $queued en attente" else "")
+        }
+        val percent = if (running.isEmpty()) 0 else (running.sumOf { it.percent.toDouble() } / running.size).toInt()
+        val unknown = running.isEmpty() || (active.size == 1 && (first?.percent ?: 0f) <= 0f)
+        return NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(DownloadState.title)
+            .setContentTitle(title)
             .setContentText(text)
-            .setContentIntent(openIntent("download"))
+            .setContentIntent(openIntent(this, "download"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setProgress(100, status.percent.toInt(), status.percent <= 0f)
-            .addAction(0, "Arrêter", stop)
-        if (status.parts.isNotEmpty()) {
-            val view = RemoteViews(packageName, R.layout.notification_parts)
-            view.setTextViewText(R.id.parts_title, DownloadState.title)
-            view.setTextViewText(R.id.parts_text, text)
-            listOf(R.id.part0, R.id.part1, R.id.part2, R.id.part3, R.id.part4, R.id.part5).forEachIndexed { index, id ->
-                view.setProgressBar(id, 1000, ((status.parts.getOrElse(index) { 0f }) * 1000).toInt(), false)
-            }
-            builder.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(view)
-        }
-        return builder.build()
+            .setProgress(100, percent, unknown)
+            .addAction(0, "Tout arrêter", stop)
+            .build()
     }
 
-    private fun finish(outcome: String, message: String) {
-        runBlocking { ticker?.cancelAndJoin() }
-        JobStore.end(this, outcome == "error")
-        val percent = if (outcome == "done") 100f else DownloadState.flow.value.percent
-        DownloadState.flow.value = DownloadStatus(outcome, percent, message)
-        val next = if (outcome == "stopped") null else DownloadState.queue.value.firstOrNull()
-        if (next != null) {
-            DownloadState.queue.value = DownloadState.queue.value.drop(1)
-            JobStore.saveQueue(this, DownloadState.queue.value)
-            notifyResult(outcome == "done", message)
-            begin(next)
-            return
-        }
-        wakeLock?.let { if (it.isHeld) it.release() }
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
-        if (outcome != "stopped") {
-            notifyResult(outcome == "done", message)
-            Voice.say(this, if (outcome == "done") "fin" else "echec")
-        }
-        stopSelf()
-    }
-
-    private fun openIntent(target: String): PendingIntent =
-        PendingIntent.getActivity(
-            this,
-            target.hashCode(),
-            Intent(this, MainActivity::class.java)
-                .putExtra("open", target)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-    private fun notification(text: String): Notification =
+    private fun waiting(): Notification =
         NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("PDL")
-            .setContentText(text)
-            .setContentIntent(openIntent("download"))
+            .setContentText("Démarrage...")
+            .setContentIntent(openIntent(this, "download"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(100, 0, true)
             .build()
-
-    private fun notifyResult(success: Boolean, message: String) {
-        val text = if (success) DownloadState.title else "$message Appuie pour reprendre."
-        val built = NotificationCompat.Builder(this, CHANNEL_DONE)
-            .setSmallIcon(if (success) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error)
-            .setContentTitle(if (success) "Téléchargement terminé" else "Échec du téléchargement")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(openIntent(if (success) "library" else "download"))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setAutoCancel(true)
-            .build()
-        getSystemService(NotificationManager::class.java).notify((System.currentTimeMillis() % 100000).toInt() + 10, built)
-    }
-
-    private fun createChannels() {
-        if (Build.VERSION.SDK_INT < 26) return
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_PROGRESS, "Téléchargements", NotificationManager.IMPORTANCE_LOW)
-        )
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_DONE, "Téléchargement terminé", NotificationManager.IMPORTANCE_HIGH)
-        )
-    }
 
     private fun acquireWakeLock() {
         val power = getSystemService(POWER_SERVICE) as PowerManager
@@ -230,8 +117,29 @@ class DownloadService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.padesco.downloader.STOP"
-        private const val CHANNEL_PROGRESS = "progress"
-        private const val CHANNEL_DONE = "done"
-        private const val NOTIFICATION_ID = 1
+        const val CHANNEL_PROGRESS = "progress"
+        const val CHANNEL_DONE = "done"
+        const val NOTIFICATION_ID = 1
+
+        fun ensureChannels(context: Context) {
+            if (Build.VERSION.SDK_INT < 26) return
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_PROGRESS, "Téléchargements", NotificationManager.IMPORTANCE_LOW)
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_DONE, "Téléchargement terminé", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+
+        fun openIntent(context: Context, target: String): PendingIntent =
+            PendingIntent.getActivity(
+                context,
+                target.hashCode(),
+                Intent(context, MainActivity::class.java)
+                    .putExtra("open", target)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
     }
 }
