@@ -87,7 +87,7 @@ fun QuietHost() {
     }
     Box(Modifier.fillMaxSize()) {
         Column(
-            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp, start = 12.dp, end = 12.dp),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp, start = 12.dp, end = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -100,24 +100,6 @@ fun QuietHost() {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(22.dp)).background(NavyLight).padding(horizontal = 14.dp, vertical = 8.dp)
                 )
-            }
-            if (running.isNotEmpty()) {
-                Row(
-                    Modifier.clip(RoundedCornerShape(22.dp)).background(NavyLight).clickable { showRun = !showRun }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CircularProgressIndicator(Modifier.size(16.dp), color = Sky, strokeWidth = 2.dp)
-                    Text(
-                        if (running.size == 1) "Analyse : " + running[0].title else running.size.toString() + " analyses en cours",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 240.dp)
-                    )
-                    Text(if (showRun) "Masquer" else "Voir", color = Sky, fontSize = 12.sp)
-                }
             }
             if (showRun) {
                 Column(
@@ -140,19 +122,22 @@ fun QuietHost() {
                     }
                 }
             }
-            if (waiting.isNotEmpty()) {
+            if (running.isNotEmpty()) {
                 Row(
-                    Modifier.clip(RoundedCornerShape(22.dp)).background(NavyLight).clickable { showLater = !showLater }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.clip(RoundedCornerShape(22.dp)).background(NavyLight).clickable { showRun = !showRun }.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = Sky, strokeWidth = 2.dp)
                     Text(
-                        if (waiting.size == 1) "1 analyse prête" else waiting.size.toString() + " analyses prêtes",
+                        if (running.size == 1) "Analyse : " + running[0].title else running.size.toString() + " analyses en cours",
                         color = Color.White,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 240.dp)
                     )
-                    Text(if (showLater) "Masquer" else "Voir", color = Sky, fontSize = 12.sp)
+                    Text(if (showRun) "Masquer" else "Voir", color = Sky, fontSize = 12.sp)
                 }
             }
             if (showLater) {
@@ -178,6 +163,21 @@ fun QuietHost() {
                     }
                 }
             }
+            if (waiting.isNotEmpty()) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(22.dp)).background(NavyLight).clickable { showLater = !showLater }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (waiting.size == 1) "1 analyse prête" else waiting.size.toString() + " analyses prêtes",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(if (showLater) "Masquer" else "Voir", color = Sky, fontSize = 12.sp)
+                }
+            }
         }
     }
     var last by remember { mutableStateOf("") }
@@ -193,7 +193,7 @@ fun QuietHost() {
             visible = Quiet.note.isNotEmpty(),
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 110.dp, start = 16.dp, end = 16.dp)
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 176.dp, start = 16.dp, end = 16.dp)
         ) {
             Row(
                 Modifier.clip(RoundedCornerShape(24.dp)).background(NavyLight).clickable {
