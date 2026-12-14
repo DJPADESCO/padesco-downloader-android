@@ -1,6 +1,8 @@
 package com.padesco.downloader
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -306,7 +308,17 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         delay(250)
         suggestions = withContext(Dispatchers.IO) { Finder.suggest(text.trim()) }.filter { !Parental.blockedText(context, it) }
     }
-    val shown = model.hits.filter { model.kind == "all" || (model.kind == "audio" && (it.audio || it.source == "YouTube")) || (model.kind == "video" && !it.audio) }
+    var span by remember { mutableStateOf("all") }
+    val shown = model.hits.filter { model.kind == "all" || (model.kind == "audio" && (it.audio || it.source == "YouTube")) || (model.kind == "video" && !it.audio) }.filter {
+        val seconds = hitSeconds(it)
+        when (span) {
+            "short" -> seconds != null && seconds < 240
+            "middle" -> seconds != null && seconds in 240..1200
+            "long" -> seconds != null && seconds > 1200
+            else -> true
+        }
+    }
+    val activeCount = DownloadHub.items.collectAsState().value.count { it.state == "running" || it.state == "queued" }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             IconButton(onClick = { onBack() }, modifier = Modifier.size(36.dp)) {
@@ -331,6 +343,18 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                 keyboardActions = KeyboardActions(onSearch = { submit(text) }),
                 modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }
             )
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable { model.screen = "download" }, contentAlignment = Alignment.Center) {
+                Icon(Ic.download, contentDescription = "Téléchargements", tint = InkMain, modifier = Modifier.size(24.dp))
+                if (activeCount > 0) {
+                    Text(
+                        activeCount.toString(),
+                        color = Navy,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Orange).padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
         }
         if (focused) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -350,11 +374,14 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
             listOf("all" to "Tout", "audio" to "Chansons", "video" to "Vidéos").forEach { (value, label) ->
                 FilterChip(selected = model.kind == value, onClick = { model.kind = value }, label = { Text(label, maxLines = 1, softWrap = false) })
             }
+            listOf("short" to "Moins de 4 min", "middle" to "4 à 20 min", "long" to "Plus de 20 min").forEach { (value, label) ->
+                FilterChip(selected = span == value, onClick = { span = if (span == value) "all" else value }, label = { Text(label, maxLines = 1, softWrap = false) })
+            }
         }
         if (model.searching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Orange, trackColor = InkTile)
         if (model.searchNote.isNotEmpty()) Text(model.searchNote, color = InkAlert)
         if (model.sourceNote.isNotEmpty()) Text(model.sourceNote, color = InkSoft, fontSize = 13.sp)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(26.dp)) {
             items(shown) { hit ->
                 VideoCard(hit, model, "results")
             }

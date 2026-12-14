@@ -18,6 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -41,20 +47,24 @@ fun hitDuration(hit: Hit): String? = noteParts(hit).firstOrNull { clockPattern.m
 
 fun hitAuthor(hit: Hit): String = noteParts(hit).filter { it != hit.source && !clockPattern.matches(it) }.lastOrNull() ?: hit.source
 
+fun hitSeconds(hit: Hit): Int? {
+    val parts = hitDuration(hit)?.split(":")?.mapNotNull { it.toIntOrNull() } ?: return null
+    return parts.fold(0) { total, value -> total * 60 + value }
+}
+
 @Composable
 fun VideoCard(hit: Hit, model: AppModel, from: String) {
     val context = LocalContext.current
     val favorite = model.faves.any { it.url == hit.url }
     val locked = hit.watch || hit.source in Status.info.watchOnly
+    var menu by remember { mutableStateOf(false) }
     val open = {
         model.hit = hit
         model.sampleFrom = from
         model.screen = "sample"
     }
-    Column(
-        Modifier.fillMaxWidth().shadow(3.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(Color.White)
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clickable { open() }) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).clickable { open() }) {
             Thumbnail(hit.image, Modifier.fillMaxSize())
             val length = hitDuration(hit)
             if (length != null) {
@@ -63,7 +73,7 @@ fun VideoCard(hit: Hit, model: AppModel, from: String) {
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC000000)).padding(horizontal = 8.dp, vertical = 3.dp)
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC000000)).padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
             if (hit.audio) {
@@ -72,46 +82,55 @@ fun VideoCard(hit: Hit, model: AppModel, from: String) {
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC000000)).padding(horizontal = 8.dp, vertical = 3.dp)
+                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC000000)).padding(horizontal = 8.dp, vertical = 3.dp)
                 )
+            }
+            if (!locked && !Kids.on) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(12.dp).size(42.dp).clip(CircleShape).background(Color(0xB3000000)).clickable { DownloadState.shared.value = hit.url },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Ic.download, contentDescription = "Télécharger", tint = Color.White, modifier = Modifier.size(22.dp))
+                }
             }
         }
         Row(
-            Modifier.fillMaxWidth().clickable { open() }.padding(start = 12.dp, end = 12.dp, top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(Modifier.size(38.dp).clip(CircleShape).background(Sky), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Sky).clickable { open() }, contentAlignment = Alignment.Center) {
                 Text(hitAuthor(hit).take(1).uppercase(), color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f).clickable { open() }, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(hit.title, color = InkMain, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val line = listOf(hitAuthor(hit), hitStats(hit)).filter { it.isNotEmpty() }.joinToString(" · ")
                 if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (!locked && !Kids.on) {
-                Button(onClick = { DownloadState.shared.value = hit.url }, modifier = Modifier.weight(1f).height(42.dp)) {
-                    Icon(Ic.download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Télécharger", fontSize = 14.sp, maxLines = 1, softWrap = false)
-                }
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            IconButton(onClick = { model.faves = Faves.toggle(context, hit) }) {
-                Icon(if (favorite) Ic.starFull else Ic.star, contentDescription = "Favori", tint = if (favorite) Orange else InkMain)
-            }
-            if (!Kids.on) {
-                IconButton(onClick = {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, hit.title + "\n" + hit.url)
-                    context.startActivity(Intent.createChooser(send, "Partager"))
-                }) {
-                    Icon(Ic.share, contentDescription = "Partager", tint = InkMain)
+            Box {
+                Text(
+                    "\u22EE",
+                    color = InkMain,
+                    fontSize = 22.sp,
+                    modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (favorite) "Retirer des favoris" else "Ajouter aux favoris") },
+                        onClick = {
+                            menu = false
+                            model.faves = Faves.toggle(context, hit)
+                        }
+                    )
+                    if (!Kids.on) {
+                        DropdownMenuItem(
+                            text = { Text("Partager") },
+                            onClick = {
+                                menu = false
+                                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, hit.title + "\n" + hit.url)
+                                context.startActivity(Intent.createChooser(send, "Partager"))
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -120,7 +139,7 @@ fun VideoCard(hit: Hit, model: AppModel, from: String) {
 
 @Composable
 fun FeedList(title: String, hits: List<Hit>, model: AppModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
         Text(title, color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         hits.forEach { VideoCard(it, model, "home") }
     }
