@@ -63,7 +63,7 @@ fun VideoCard(hit: Hit, model: AppModel, from: String) {
         model.sampleFrom = from
         model.screen = "sample"
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).clickable { open() }) {
             Thumbnail(hit.image, Modifier.fillMaxSize())
             val length = hitDuration(hit)
@@ -85,26 +85,18 @@ fun VideoCard(hit: Hit, model: AppModel, from: String) {
                     modifier = Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC000000)).padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
-            if (!locked && !Kids.on) {
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(12.dp).size(42.dp).clip(CircleShape).background(Color(0xB3000000)).clickable { DownloadState.shared.value = hit.url },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Ic.download, contentDescription = "Télécharger", tint = Color.White, modifier = Modifier.size(22.dp))
-                }
-            }
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(Sky).clickable { open() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(38.dp).clip(CircleShape).background(Sky).clickable { open() }, contentAlignment = Alignment.Center) {
                 Text(hitAuthor(hit).take(1).uppercase(), color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
-            Column(Modifier.weight(1f).clickable { open() }, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f).clickable { open() }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(hit.title, color = InkMain, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val line = listOf(hitAuthor(hit), hitStats(hit)).filter { it.isNotEmpty() }.joinToString(" · ")
-                if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val line = listOf(hitAuthor(hit), hitStats(hit)).filter { it.isNotEmpty() }.joinToString(" \u00b7 ")
+                if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box {
                 Text(
@@ -134,12 +126,19 @@ fun VideoCard(hit: Hit, model: AppModel, from: String) {
                 }
             }
         }
+        if (!locked && !Kids.on) {
+            Button(onClick = { DownloadState.shared.value = hit.url }, modifier = Modifier.fillMaxWidth().height(42.dp)) {
+                Icon(Ic.download, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Télécharger", fontSize = 14.sp, maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
 
 @Composable
 fun FeedList(title: String, hits: List<Hit>, model: AppModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Text(title, color = InkMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         hits.forEach { VideoCard(it, model, "home") }
     }

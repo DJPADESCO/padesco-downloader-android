@@ -308,18 +308,9 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
         delay(250)
         suggestions = withContext(Dispatchers.IO) { Finder.suggest(text.trim()) }.filter { !Parental.blockedText(context, it) }
     }
-    var span by remember { mutableStateOf("all") }
-    val shown = model.hits.filter { model.kind == "all" || (model.kind == "audio" && (it.audio || it.source == "YouTube")) || (model.kind == "video" && !it.audio) }.filter {
-        val seconds = hitSeconds(it)
-        when (span) {
-            "short" -> seconds != null && seconds < 240
-            "middle" -> seconds != null && seconds in 240..1200
-            "long" -> seconds != null && seconds > 1200
-            else -> true
-        }
-    }
+    val shown = model.hits.filter { model.kind == "all" || (model.kind == "audio" && (it.audio || it.source == "YouTube")) || (model.kind == "video" && !it.audio) }
     val activeCount = DownloadHub.items.collectAsState().value.count { it.state == "running" || it.state == "queued" }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             IconButton(onClick = { onBack() }, modifier = Modifier.size(36.dp)) {
                 Icon(Ic.back, contentDescription = "Retour", tint = InkMain, modifier = Modifier.size(20.dp))
@@ -343,8 +334,8 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                 keyboardActions = KeyboardActions(onSearch = { submit(text) }),
                 modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }
             )
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable { model.screen = "download" }, contentAlignment = Alignment.Center) {
-                Icon(Ic.download, contentDescription = "Téléchargements", tint = InkMain, modifier = Modifier.size(24.dp))
+            Box(Modifier.size(46.dp).clip(CircleShape).background(InkTile).clickable { model.screen = "download" }, contentAlignment = Alignment.Center) {
+                Icon(DownloadLine, contentDescription = "Téléchargements", tint = InkMain, modifier = Modifier.size(26.dp))
                 if (activeCount > 0) {
                     Text(
                         activeCount.toString(),
@@ -374,14 +365,24 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
             listOf("all" to "Tout", "audio" to "Chansons", "video" to "Vidéos").forEach { (value, label) ->
                 FilterChip(selected = model.kind == value, onClick = { model.kind = value }, label = { Text(label, maxLines = 1, softWrap = false) })
             }
-            listOf("short" to "Moins de 4 min", "middle" to "4 à 20 min", "long" to "Plus de 20 min").forEach { (value, label) ->
-                FilterChip(selected = span == value, onClick = { span = if (span == value) "all" else value }, label = { Text(label, maxLines = 1, softWrap = false) })
+            if (!Kids.on) {
+                val words = URLEncoder.encode(model.query, "UTF-8")
+                listOf(
+                    "TikTok" to "https://www.tiktok.com/search?q=$words",
+                    "Instagram" to "https://www.instagram.com/explore/search/keyword/?q=$words",
+                    "YouTube" to "https://m.youtube.com/results?search_query=$words",
+                    "Facebook" to "https://www.facebook.com/search/videos/?q=$words",
+                    "Dailymotion" to "https://www.dailymotion.com/search/$words",
+                    "Le web" to "https://duckduckgo.com/?q=$words"
+                ).forEach { (label, address) ->
+                    FilterChip(selected = false, onClick = { model.openWeb(address) }, label = { Text(label, maxLines = 1, softWrap = false) })
+                }
             }
         }
         if (model.searching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Orange, trackColor = InkTile)
         if (model.searchNote.isNotEmpty()) Text(model.searchNote, color = InkAlert)
         if (model.sourceNote.isNotEmpty()) Text(model.sourceNote, color = InkSoft, fontSize = 13.sp)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             items(shown) { hit ->
                 VideoCard(hit, model, "results")
             }
@@ -397,20 +398,6 @@ fun ResultsScreen(model: AppModel, onBack: () -> Unit) {
                 OutlinedButton(onClick = { refresh += 1 }, modifier = Modifier.fillMaxWidth()) {
                     Text("Actualiser les résultats", color = InkMain, maxLines = 1, softWrap = false)
                 }
-            }
-        }
-        if (!Kids.on) Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text("Voir aussi sur", color = InkSoft, fontSize = 13.sp, maxLines = 1, softWrap = false)
-            val words = URLEncoder.encode(model.query, "UTF-8")
-            listOf(
-                "TikTok" to "https://www.tiktok.com/search?q=$words",
-                "Le web" to "https://duckduckgo.com/?q=$words"
-            ).forEach { (label, address) ->
-                OutlinedButton(onClick = { model.openWeb(address) }) { Text(label, color = InkMain, maxLines = 1, softWrap = false) }
             }
         }
         }
