@@ -1,5 +1,8 @@
 package com.padesco.downloader
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -105,10 +108,17 @@ private fun providerNames(entry: JSONObject, key: String): String {
     return names.joinToString(", ")
 }
 
-private fun loadProviders(trend: Trend): String {
+private fun trendOpen(context: Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+    }
+}
+
+private fun loadProviders(trend: Trend): Pair<String, String> {
     val kind = if (trend.series) "tv" else "movie"
     val body = JSONObject(Sources.get(TMDB_API + kind + "/" + trend.id + "/watch/providers", "Films"))
-    val entry = body.optJSONObject("results")?.optJSONObject(userCountry()) ?: return ""
+    val entry = body.optJSONObject("results")?.optJSONObject(userCountry()) ?: return Pair("", "")
     val lines = ArrayList<String>()
     val labels = listOf(
         "flatrate" to "Abonnement : ",
@@ -121,7 +131,7 @@ private fun loadProviders(trend: Trend): String {
         val names = providerNames(entry, key)
         if (names.isNotEmpty()) lines.add(label + names)
     }
-    return lines.joinToString("\n")
+    return Pair(entry.optString("link"), lines.joinToString("\n"))
 }
 
 @Composable
@@ -256,10 +266,11 @@ private fun TrendTile(trend: Trend, onClick: () -> Unit) {
 
 @Composable
 private fun TrendPage(trend: Trend, onBack: () -> Unit) {
+    val context = LocalContext.current
     val bitmap by produceState<ImageBitmap?>(null, trend.poster) {
         value = if (trend.poster.isEmpty()) null else loadThumb(trend.poster)
     }
-    val info by produceState(Triple(false, false, ""), trend.id, trend.series) {
+    val info by produceState(Triple(false, false, Pair("", "")), trend.id, trend.series) {
         val found = withContext(Dispatchers.IO) {
             try {
                 loadProviders(trend)
@@ -267,7 +278,7 @@ private fun TrendPage(trend: Trend, onBack: () -> Unit) {
                 null
             }
         }
-        value = Triple(true, found != null, found ?: "")
+        value = Triple(true, found != null, found ?: Pair("", ""))
     }
     Column(
         Modifier
@@ -300,11 +311,18 @@ private fun TrendPage(trend: Trend, onBack: () -> Unit) {
                 CircularProgressIndicator(color = InkSoft)
             } else if (!info.second) {
                 Text("Indisponible pour l'instant.", color = InkSoft, fontSize = 14.sp)
-            } else if (info.third.isEmpty()) {
+            } else if (info.third.second.isEmpty()) {
                 Text("Aucune offre légale connue pour ton pays (" + userCountry() + ").", color = InkSoft, fontSize = 14.sp)
             } else {
-                Text(info.third, color = InkSoft, fontSize = 14.sp)
+                Text(info.third.second, color = InkSoft, fontSize = 14.sp)
             }
+            OutlinedButton(
+                onClick = {
+                    val link = info.third.first.ifEmpty { "https://www.themoviedb.org/" + (if (trend.series) "tv" else "movie") + "/" + trend.id + "/watch" }
+                    trendOpen(context, link)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Ouvrir la page pour regarder", fontWeight = FontWeight.Bold) }
             Text("Disponibilité : données JustWatch, via TMDB.", color = InkSoft, fontSize = 11.sp)
         }
     }
