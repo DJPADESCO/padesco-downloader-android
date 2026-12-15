@@ -111,6 +111,7 @@ object Playback {
                                 controller?.play()
                             }, 2000L * retries)
                         } else {
+                            hit?.let { if (it.source == "TV") TvFailures.mark(it.url) }
                             errorText = explain(error)
                         }
                     }

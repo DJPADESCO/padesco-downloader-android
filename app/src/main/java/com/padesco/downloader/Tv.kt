@@ -69,6 +69,23 @@ private val TvQuality = Regex("\\s*\\(\\d{3,4}[pi]\\)")
 
 private val TvMemory = HashMap<String, List<TvChannel>>()
 
+object TvFailures {
+    private val times = HashMap<String, Long>()
+
+    fun mark(url: String) {
+        times[url] = System.currentTimeMillis()
+    }
+
+    fun clear(url: String) {
+        times.remove(url)
+    }
+
+    fun unstable(url: String): Boolean {
+        val time = times[url] ?: return false
+        return System.currentTimeMillis() - time < 600000L
+    }
+}
+
 object TvState {
     var open by mutableStateOf(false)
     internal var source by mutableStateOf(TvSources.first().label)
@@ -208,7 +225,7 @@ fun TvScreen(model: AppModel) {
             !Parental.blockedText(context, channel.name + " " + channel.group) &&
                 (!sport || TvSport.containsMatchIn(channel.name + " " + channel.group)) &&
                 (query.isBlank() || channel.name.contains(query.trim(), ignoreCase = true))
-        } ?: emptyList()
+        }?.sortedBy { if (TvFailures.unstable(it.url)) 1 else 0 } ?: emptyList()
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -252,7 +269,8 @@ fun TvScreen(model: AppModel) {
                     item { Text("Aucune chaîne trouvée.", color = InkSoft) }
                 }
                 items(shown) { channel ->
-                    TvRow(channel) {
+                    TvRow(channel, TvFailures.unstable(channel.url)) {
+                        TvFailures.clear(channel.url)
                         model.autoPlay = tvHit(channel)
                         model.screen = "watch"
                     }
@@ -276,7 +294,7 @@ private fun TvChip(label: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TvRow(channel: TvChannel, onClick: () -> Unit) {
+private fun TvRow(channel: TvChannel, unstable: Boolean, onClick: () -> Unit) {
     val logo by produceState<ImageBitmap?>(null, channel.logo) {
         value = if (channel.logo.isEmpty()) null else loadThumb(channel.logo)
     }
@@ -295,7 +313,14 @@ private fun TvRow(channel: TvChannel, onClick: () -> Unit) {
         }
         Column(Modifier.weight(1f)) {
             Text(channel.name, color = InkMain, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (channel.group.isNotEmpty()) Text(channel.group, color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (unstable) {
+                Text("instable", color = Danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            } else if (channel.group.isNotEmpty()) {
+                Text(channel.group, color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (unstable) {
+            OutlinedButton(onClick = onClick) { Text("Réessayer", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }
