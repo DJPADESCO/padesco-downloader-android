@@ -77,6 +77,17 @@ object Playback {
                         refresh()
                     }
 
+                    override fun onPlaybackStateChanged(state: Int) {
+                        if (state == Player.STATE_ENDED && Listing.current != null) {
+                            if (Listing.repeat == "one") {
+                                controller?.seekTo(0L)
+                                controller?.play()
+                            } else {
+                                appContext?.let { nextHit(it) }
+                            }
+                        }
+                    }
+
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         if (isPlaying) {
                             retries = 0
@@ -139,6 +150,10 @@ object Playback {
     fun track(hit: Hit) {
         currentHit = hit
         related = emptyList()
+        if (Listing.current != null) {
+            if (Lists.find(Listing.current)?.hits?.any { it.url == hit.url } == true) return
+            Listing.stop()
+        }
         if (Kids.on) {
             related = Kids.relatedFor(hit)
             return
@@ -198,11 +213,21 @@ object Playback {
     }
 
     fun nextHit(context: Context) {
+        if (Listing.current != null) {
+            val following = Listing.next(currentHit)
+            if (following != null) playHit(context, following, false)
+            return
+        }
         val next = related.firstOrNull { h -> history.none { it.url == h.url } } ?: related.firstOrNull() ?: return
         playHit(context, next)
     }
 
     fun previousHit(context: Context) {
+        if (Listing.current != null) {
+            val before = Listing.previous(currentHit)
+            if (before != null) playHit(context, before, false) else controller?.seekTo(0L)
+            return
+        }
         val last = history.removeLastOrNull()
         if (last != null) {
             playHit(context, last, false)

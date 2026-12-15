@@ -3,6 +3,7 @@ package com.padesco.downloader
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ fun hitSeconds(hit: Hit): Int? {
     return parts.fold(0) { total, value -> total * 60 + value }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun VideoCard(hit: Hit, model: AppModel, from: String) {
     val context = LocalContext.current
@@ -64,7 +66,7 @@ fun VideoCard(hit: Hit, model: AppModel, from: String) {
         model.screen = "sample"
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).clickable { open() }) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).combinedClickable(onClick = { open() }, onLongClick = { Lists.pickFor = hit })) {
             Thumbnail(hit.image, Modifier.fillMaxSize())
             val length = hitDuration(hit)
             if (length != null) {
@@ -93,7 +95,7 @@ fun VideoCard(hit: Hit, model: AppModel, from: String) {
             Box(Modifier.size(38.dp).clip(CircleShape).background(Sky).clickable { open() }, contentAlignment = Alignment.Center) {
                 Text(hitAuthor(hit).take(1).uppercase(), color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
-            Column(Modifier.weight(1f).clickable { open() }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f).combinedClickable(onClick = { open() }, onLongClick = { Lists.pickFor = hit }), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(hit.title, color = InkMain, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val line = listOf(hitAuthor(hit), hitStats(hit)).filter { it.isNotEmpty() }.joinToString(" \u00b7 ")
                 if (line.isNotEmpty()) Text(line, color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -111,6 +113,13 @@ fun VideoCard(hit: Hit, model: AppModel, from: String) {
                         onClick = {
                             menu = false
                             model.faves = Faves.toggle(context, hit)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Ajouter à une liste") },
+                        onClick = {
+                            menu = false
+                            Lists.pickFor = hit
                         }
                     )
                     if (!Kids.on) {

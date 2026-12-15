@@ -62,6 +62,8 @@ fun MeScreen(model: AppModel, actions: Actions) {
         Rise(0) { MeLine(Ic.folder, "Mes fichiers") { actions.files() } }
         Rise(1) { MeLine(Ic.settings, "Réglages") { actions.settings() } }
         Spacer(Modifier.height(4.dp))
+        MyLists(model)
+        Spacer(Modifier.height(4.dp))
         if (model.faves.isNotEmpty()) {
             Rise(2) { Shelf("Mes favoris", model.faves, model, "me") }
         } else {

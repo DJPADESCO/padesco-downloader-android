@@ -803,6 +803,7 @@ fun App() {
                             "photo" -> PhotoScreen(model) { model.goBack() }
                             "results" -> ResultsScreen(model) { model.goBack() }
                             "explore" -> ExplorerScreen(model)
+                            "list" -> ListScreen(model)
                             "shorts" -> ShortsScreen(model)
                             "games" -> GamesScreen(model)
                             "shop" -> ShopScreen(model)
@@ -856,6 +857,7 @@ fun App() {
     }
     TourHost()
     QuietHost()
+    ListPickerHost()
 
     val link = clip
     if (link != null && !model.guide && model.screen == "home" && link != model.url) {
