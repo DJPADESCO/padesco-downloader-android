@@ -103,7 +103,7 @@ private fun sensitiveFilm(film: FreeFilm): Boolean =
 
 @Composable
 fun FilmsScreen(model: AppModel, actions: Actions) {
-    if (TvState.open) TvScreen(model) else FilmsContent(model, actions)
+    if (TvState.open) TvScreen(model) else if (OfficialState.open) OfficialScreen(model) else FilmsContent(model, actions)
 }
 
 @Composable
@@ -171,6 +171,9 @@ private fun FilmsContent(model: AppModel, actions: Actions) {
             MenuButton(model)
             Text("Films", color = InkMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = { TvState.open = true }) { Text("TV en direct", fontWeight = FontWeight.Bold) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { OfficialState.open = true }, modifier = Modifier.weight(1f)) { Text("Officielles", fontWeight = FontWeight.Bold) }
         }
         OutlinedTextField(
             value = query,
