@@ -45,10 +45,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import org.json.JSONObject
 
 private class TvSource(val label: String, val url: String)
 
-private class TvChannel(val name: String, val url: String, val logo: String, val group: String)
+private class TvChannel(val name: String, val url: String, val logo: String, val group: String, val sources: List<String> = emptyList())
 
 private val TvSources = listOf(
     TvSource("Togo", "https://iptv-org.github.io/iptv/countries/tg.m3u"),
@@ -98,8 +99,54 @@ private fun parseTv(text: String): List<TvChannel> {
     return result
 }
 
+private const val TvCatalogUrl = "https://pdl-backend.vercel.app/tv.json"
+
+private var TvCatalog: List<TvChannel>? = null
+
+private fun loadCatalog(context: Context): List<TvChannel> {
+    TvCatalog?.let { return it }
+    val file = File(context.cacheDir, "tv-catalogue.json")
+    val fresh = file.exists() && System.currentTimeMillis() - file.lastModified() < 21600000L
+    val text = if (fresh) {
+        file.readText()
+    } else {
+        try {
+            Sources.get(TvCatalogUrl, "TV", 10000, 30000).also { file.writeText(it) }
+        } catch (e: Exception) {
+            if (file.exists()) file.readText() else throw e
+        }
+    }
+    val array = JSONObject(text).getJSONArray("channels")
+    val list = ArrayList<TvChannel>()
+    for (i in 0 until array.length()) {
+        val item = array.getJSONObject(i)
+        val name = item.optString("name")
+        val url = item.optString("url")
+        if (name.isEmpty() || !url.startsWith("https://")) continue
+        val tags = item.optJSONArray("sources")
+        val labels = ArrayList<String>()
+        if (tags != null) {
+            for (j in 0 until tags.length()) labels.add(tags.getString(j))
+        }
+        list.add(TvChannel(name, url, item.optString("logo"), item.optString("group"), labels))
+    }
+    if (list.isEmpty()) throw SourceException("other", 0, "TV")
+    TvCatalog = list
+    return list
+}
+
 private fun loadTv(context: Context, source: TvSource): List<TvChannel> {
     TvMemory[source.label]?.let { return it }
+    val catalog = try {
+        loadCatalog(context)
+    } catch (e: Exception) {
+        null
+    }
+    if (catalog != null) {
+        val tested = catalog.filter { source.label in it.sources }
+        TvMemory[source.label] = tested
+        return tested
+    }
     val file = File(context.cacheDir, "tv-" + source.url.hashCode() + ".m3u")
     val fresh = file.exists() && System.currentTimeMillis() - file.lastModified() < 86400000L
     val text = if (fresh) {
@@ -220,11 +267,11 @@ private fun TvChip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(if (on) Orange else Navy)
+            .background(if (on) Blue else Navy)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Text(label, color = if (on) Navy else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
