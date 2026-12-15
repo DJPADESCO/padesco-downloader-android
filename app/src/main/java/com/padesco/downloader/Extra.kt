@@ -277,27 +277,23 @@ object Extra {
     }
 
     fun jamendo(query: String): List<Hit> {
-        val id = jamendoId
-        if (id.isBlank()) return emptyList()
-        val json = JSONObject(Sources.get("https://api.jamendo.com/v3.0/tracks/?client_id=${encode(id)}&format=json&limit=15&search=${encode(query)}&audioformat=mp32&order=popularity_total", "Jamendo"))
-        val head = json.optJSONObject("headers")
-        if (head != null && head.optString("status") == "failed") throw SourceException("denied", 0, head.optString("error_message"))
+        val json = JSONObject(Sources.get("https://pdl-backend.vercel.app/api/jamendo?limit=15&q=${encode(query)}", "Jamendo"))
         val results = json.optJSONArray("results") ?: return emptyList()
         return (0 until results.length()).mapNotNull { index ->
             val item = results.getJSONObject(index)
             val address = item.optString("audio")
             if (!address.startsWith("http")) return@mapNotNull null
             Hit(
-                item.optString("name"),
+                item.optString("title"),
                 address,
-                Finder.note("Jamendo", item.optLong("duration"), item.optString("artist_name")),
+                Finder.note("Jamendo", item.optLong("duration"), item.optString("artist")),
                 item.optString("image").ifEmpty { null },
                 address,
                 true,
                 "Jamendo",
                 -1,
-                item.optString("releasedate").take(4),
-                !item.optBoolean("audiodownload_allowed", false)
+                "",
+                item.optString("download").isEmpty()
             )
         }
     }

@@ -146,7 +146,7 @@ object Sources {
             return when (error.kind) {
                 "quota" -> "$source a atteint sa limite de demandes. Réessaie dans quelques minutes."
                 "denied" ->
-                    if (source == "Jamendo") "Jamendo a refusé l'accès : vérifie ta clé client_id dans les réglages."
+                    if (source == "Jamendo") "Jamendo est momentanément indisponible, réessaie plus tard."
                     else "$source a refusé l'accès. Ce n'est pas forcément une limite : réessaie plus tard."
                 "missing" -> "Ce média n'est plus disponible chez $source."
                 "server" -> "$source est indisponible pour l'instant."
@@ -167,14 +167,12 @@ object Sources {
 
     fun idle(name: String): String = when {
         disabled(name) -> "Désactivée à distance par PDL."
-        name == "Jamendo" && Extra.jamendoId.isBlank() -> "Clé requise : ajoute ton client_id ci-dessous."
         else -> "Appuie pour tester."
     }
 
     // Test réel d'une source avec une requête minimale. À appeler hors du thread principal.
     fun test(name: String): String {
         if (disabled(name)) return "Désactivée à distance par PDL."
-        if (name == "Jamendo" && Extra.jamendoId.isBlank()) return "Clé requise : un test réel nécessite un client_id Jamendo valide."
         val started = System.currentTimeMillis()
         return try {
             val hits = when (name) {
