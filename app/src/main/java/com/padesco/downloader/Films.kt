@@ -103,6 +103,11 @@ private fun sensitiveFilm(film: FreeFilm): Boolean =
 
 @Composable
 fun FilmsScreen(model: AppModel, actions: Actions) {
+    if (TvState.open) TvScreen(model) else FilmsContent(model, actions)
+}
+
+@Composable
+private fun FilmsContent(model: AppModel, actions: Actions) {
     val context = LocalContext.current
     var films by remember { mutableStateOf(FreeFilmsCache.list) }
     var failed by remember { mutableStateOf(false) }
@@ -164,7 +169,8 @@ fun FilmsScreen(model: AppModel, actions: Actions) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuButton(model)
-            Text("Films", color = InkMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Films", color = InkMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = { TvState.open = true }) { Text("TV en direct", fontWeight = FontWeight.Bold) }
         }
         OutlinedTextField(
             value = query,

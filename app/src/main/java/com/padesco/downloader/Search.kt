@@ -121,7 +121,7 @@ object Finder {
                 Sources.probe(hit.url)
                 hit.url
             }
-            "Wikimedia", "Jamendo", "Local" -> hit.url
+            "Wikimedia", "Jamendo", "Local", "TV" -> hit.url
             else -> other(hit)
         }
     }
