@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDL – Gestionnaire de téléchargements pour Android</title>
+<meta name="description" content="PDL est une application Android gratuite et open source pour télécharger, écouter et organiser tes vidéos et musiques.">
+<meta name="theme-color" content="#0A1230">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#" aria-label="PDL">
+    <span class="logo">P<i></i></span>
+    <span class="brand-name">PDL</span>
+  </a>
+  <nav>
+    <a href="#fonctions">Fonctions</a>
+    <a href="#installer">Installer</a>
+    <a href="#versions">Versions</a>
+    <a class="ghost" href="https://github.com/DJPADESCO/padesco-downloader-android" target="_blank" rel="noopener">Code source</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-text">
+      <p class="pill">Gratuit · Open source · Android</p>
+      <h1>Télécharge. Écoute.<br><span>Garde tout.</span></h1>
+      <p class="lead">PDL réunit un gestionnaire de téléchargements rapide, un lecteur intégré et des listes de lecture, dans une seule application légère.</p>
+      <div class="cta">
+        <a id="download" class="button" href="#versions" aria-disabled="true">
+          <span class="button-main" id="download-label">Télécharger pour Android</span>
+          <span class="button-sub" id="download-sub">Recherche de la dernière version…</span>
+        </a>
+        <a class="link" href="#installer">Comment installer ?</a>
+      </div>
+      <p class="note" id="device-note"></p>
+    </div>
+    <div class="phone" aria-hidden="true">
+      <div class="screen">
+        <div class="bar"></div>
+        <div class="card big"><div class="thumb"></div><div class="lines"><i></i><i></i></div></div>
+        <div class="card"><div class="row"><div class="dot"></div><div class="lines"><i></i><i></i></div></div><div class="progress"><b></b></div></div>
+        <div class="card"><div class="row"><div class="dot alt"></div><div class="lines"><i></i><i></i></div></div><div class="progress"><b class="slow"></b></div></div>
+        <div class="tabs"><u></u><u></u><u></u><u></u></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="fonctions" class="section">
+    <h2>Tout ce qu'il faut, rien de superflu</h2>
+    <div class="grid">
+      <article><h3>Téléchargements en parallèle</h3><p>Lance plusieurs téléchargements à la fois, arrête-en un sans toucher aux autres, et suis chacun avec sa vitesse et son temps restant.</p></article>
+      <article><h3>Lecteur intégré</h3><p>Regarde ou écoute avant de télécharger, avec lecture en fond et suggestions pour enchaîner.</p></article>
+      <article><h3>Listes de lecture</h3><p>Range tes titres dans des listes, lis-les en ordre ou au hasard, ou télécharge toute une liste d'un coup.</p></article>
+      <article><h3>Boutique d'applications</h3><p>Installe des applications libres directement depuis PDL, avec un filtre qui écarte les versions douteuses.</p></article>
+      <article><h3>Mises à jour légères</h3><p>Seules les parties modifiées sont téléchargées. Les mises à jour pèsent quelques Mo au lieu de plusieurs dizaines.</p></article>
+      <article><h3>Respect de ta vie privée</h3><p>Pas de compte, tes listes et favoris restent sur ton téléphone. Le code est public et vérifiable.</p></article>
+    </div>
+  </section>
+
+  <section id="installer" class="section">
+    <h2>Installer en trois étapes</h2>
+    <ol class="steps">
+      <li><b>Télécharge le fichier</b><span>Appuie sur le bouton en haut de la page depuis ton téléphone.</span></li>
+      <li><b>Autorise l'installation</b><span>Android te propose d'autoriser ton navigateur à installer des applications. Accepte, c'est normal pour une application hors du Play Store.</span></li>
+      <li><b>Ouvre et profite</b><span>Appuie sur le fichier téléchargé, puis sur Installer. Les mises à jour suivantes se font depuis l'application.</span></li>
+    </ol>
+  </section>
+
+  <section id="versions" class="section">
+    <h2>Dernière version</h2>
+    <div class="release" id="release">
+      <p class="muted">Chargement…</p>
+    </div>
+    <details class="others" id="others" hidden>
+      <summary>Autres fichiers disponibles</summary>
+      <ul id="others-list"></ul>
+    </details>
+  </section>
+
+  <section class="section faq">
+    <h2>Questions fréquentes</h2>
+    <details><summary>Pourquoi n'est-elle pas sur le Play Store ?</summary><p>PDL est distribuée directement et sur d'autres magasins d'applications. Tu peux toujours vérifier le code source et la signature de chaque version.</p></details>
+    <details><summary>Quelle version dois-je choisir ?</summary><p>Le site détecte l'architecture de ton téléphone et choisit le bon fichier. En cas de doute, la version universelle fonctionne partout, mais elle est plus lourde.</p></details>
+    <details><summary>Est-ce vraiment gratuit ?</summary><p>Oui, gratuit et open source.</p></details>
+  </section>
+</main>
+
+<footer>
+  <div class="brand small"><span class="logo">P<i></i></span><span class="brand-name">PDL</span></div>
+  <p>Créé par DJ PADESCO · <a href="https://github.com/DJPADESCO/padesco-downloader-android" target="_blank" rel="noopener">Code source</a></p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
