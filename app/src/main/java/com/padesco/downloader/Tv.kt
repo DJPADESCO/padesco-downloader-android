@@ -194,6 +194,23 @@ private fun tvHit(channel: TvChannel): Hit = Hit(
     true
 )
 
+internal fun tvHomeHits(context: Context): List<Hit> {
+    val out = ArrayList<Hit>()
+    for (label in listOf("Togo", "Côte d'Ivoire", "Bénin", "Sénégal", "Cameroun", "France")) {
+        val source = TvSources.firstOrNull { it.label == label } ?: continue
+        val list: List<TvChannel> = try {
+            loadTv(context, source)
+        } catch (e: Exception) {
+            emptyList()
+        }
+        list
+            .filter { it.logo.isNotEmpty() && !TvFailures.unstable(it.url) && !Parental.blockedText(context, it.name + " " + it.group) }
+            .take(3)
+            .forEach { out.add(tvHit(it)) }
+    }
+    return out
+}
+
 @Composable
 fun TvScreen(model: AppModel) {
     val context = LocalContext.current

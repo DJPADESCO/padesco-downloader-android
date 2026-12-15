@@ -103,7 +103,7 @@ private fun sensitiveFilm(film: FreeFilm): Boolean =
 
 @Composable
 fun FilmsScreen(model: AppModel, actions: Actions) {
-    if (TvState.open) TvScreen(model) else if (OfficialState.open) OfficialScreen(model) else if (TrendsState.open) TrendsScreen(model) else if (AnimeState.open) AnimeScreen(model) else FilmsContent(model, actions)
+    if (TvState.open) TvScreen(model) else if (OfficialState.open) OfficialScreen(model) else if (TrendsState.open) TrendsScreen(model) else if (AnimeState.open) AnimeScreen(model) else if (ClassicsState.open) FilmsContent(model, actions) else FilmsHome(model)
 }
 
 @Composable
@@ -135,6 +135,7 @@ private fun FilmsContent(model: AppModel, actions: Actions) {
     }
 
     BackHandler(selected != null) { selected = null }
+    BackHandler(selected == null) { ClassicsState.open = false }
 
     val open = selected
     if (open != null) {
@@ -168,22 +169,10 @@ private fun FilmsContent(model: AppModel, actions: Actions) {
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MenuButton(model)
-            Text("Films", color = InkMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { TvState.open = true }) { Text("TV en direct", fontWeight = FontWeight.Bold) }
+            Round(Ic.back, "Retour") { ClassicsState.open = false }
+            Text("Classiques", color = InkMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { OfficialState.open = true }, modifier = Modifier.weight(1f)) { Text("Officielles", fontWeight = FontWeight.Bold) }
-            OutlinedButton(onClick = { TrendsState.open = true }, modifier = Modifier.weight(1f)) { Text("Populaires", fontWeight = FontWeight.Bold) }
-            OutlinedButton(onClick = { AnimeState.open = true }, modifier = Modifier.weight(1f)) { Text("Animés", fontWeight = FontWeight.Bold) }
-        }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            placeholder = { Text("Rechercher un film") },
-            modifier = Modifier.fillMaxWidth()
-        )
+        PdlSearchField(query, { query = it }, "Rechercher un classique")
         if (current == null) {
             Column(
                 Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -276,7 +265,7 @@ private fun FreeFilmPage(film: FreeFilm, onBack: () -> Unit, onPlay: () -> Unit,
             Button(
                 onClick = onPlay,
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Navy)
+                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)
             ) { Text("Lire", fontWeight = FontWeight.Bold) }
             OutlinedButton(onClick = onDownload, modifier = Modifier.weight(1f)) { Text("Télécharger", fontWeight = FontWeight.Bold) }
         }
