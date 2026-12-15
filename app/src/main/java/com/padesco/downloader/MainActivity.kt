@@ -805,6 +805,7 @@ fun App() {
                             "explore" -> ExplorerScreen(model)
                             "shorts" -> ShortsScreen(model)
                             "games" -> GamesScreen(model)
+                            "shop" -> ShopScreen(model)
                             "sample" -> SampleScreen(model, { model.goBack() }) { address ->
                                 model.url = address
                                 analyze()

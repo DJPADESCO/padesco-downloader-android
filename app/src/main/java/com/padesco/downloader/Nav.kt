@@ -276,6 +276,29 @@ fun HomeCards(model: AppModel, actions: Actions) {
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        val shopSource = remember { MutableInteractionSource() }
+        val shopScale = pressScale(shopSource, 0.96f)
+        Column(
+            Modifier
+                .weight(1f)
+                .aspectRatio(1f)
+                .rise(1)
+                .graphicsLayer {
+                    scaleX = shopScale.value
+                    scaleY = shopScale.value
+                }
+                .clip(RoundedCornerShape(20.dp))
+                .background(Brush.linearGradient(listOf(Navy, Color(0xFF1B2A5C))))
+                .clickable(interactionSource = shopSource, indication = LocalIndication.current) { model.screen = "shop" }
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Icon(Ic.download, contentDescription = null, tint = Orange, modifier = Modifier.size(38.dp))
+            Column {
+                Text("Applications", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Installer des applications", color = Color(0xCCFFFFFF), fontSize = 13.sp)
+            }
+        }
+        if (!Features.explorer) Spacer(Modifier.weight(1f))
     }
 }
