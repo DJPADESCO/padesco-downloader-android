@@ -24,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -249,56 +250,45 @@ private fun DrawerLine(icon: ImageVector, label: String, selected: Boolean, onCl
 
 @Composable
 fun HomeCards(model: AppModel, actions: Actions) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (Features.explorer) {
-            val source = remember { MutableInteractionSource() }
-            val scale = pressScale(source, 0.96f)
-            Column(
-                Modifier
-                    .weight(1f)
-                    .aspectRatio(1f)
-                    .rise(0)
-                    .graphicsLayer {
-                        scaleX = scale.value
-                        scaleY = scale.value
-                    }
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Brush.linearGradient(listOf(Navy, Color(0xFF1B2A5C))))
-                    .clickable(interactionSource = source, indication = LocalIndication.current) { model.screen = "explore" }
-                    .padding(16.dp)
-                    .tourTarget("home.explorer"),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Icon(Ic.compass, contentDescription = null, tint = Orange, modifier = Modifier.size(38.dp))
-                Column {
-                    Text("Explorer", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("Sites, recherche, favoris", color = Color(0xCCFFFFFF), fontSize = 13.sp)
-                }
-            }
-        }
-        val shopSource = remember { MutableInteractionSource() }
-        val shopScale = pressScale(shopSource, 0.96f)
+    @Composable
+    fun Tile(label: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
         Column(
-            Modifier
-                .weight(1f)
-                .aspectRatio(1f)
-                .rise(1)
-                .graphicsLayer {
-                    scaleX = shopScale.value
-                    scaleY = shopScale.value
-                }
-                .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Navy, Color(0xFF1B2A5C))))
-                .clickable(interactionSource = shopSource, indication = LocalIndication.current) { model.screen = "shop" }
-                .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            Modifier.width(68.dp).clip(RoundedCornerShape(16.dp)).clickable { onClick() }.then(modifier),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(Ic.download, contentDescription = null, tint = Orange, modifier = Modifier.size(38.dp))
-            Column {
-                Text("Applications", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Installer des applications", color = Color(0xCCFFFFFF), fontSize = 13.sp)
+            Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)).background(color), contentAlignment = Alignment.Center) { content() }
+            Text(label, color = InkMain, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (Features.explorer) {
+            Tile("Explorer", Navy, Modifier.tourTarget("home.explorer"), { model.screen = "explore" }) {
+                Icon(Ic.compass, contentDescription = null, tint = Orange, modifier = Modifier.size(30.dp))
             }
         }
-        if (!Features.explorer) Spacer(Modifier.weight(1f))
+        Tile("Applications", Navy, Modifier, { model.screen = "shop" }) {
+            Icon(Ic.download, contentDescription = null, tint = Orange, modifier = Modifier.size(28.dp))
+        }
+        if (!Kids.on) {
+            Tile("YouTube", Color(0xFFE53935), Modifier, { model.openWeb("https://m.youtube.com") }) {
+                Text("▶", color = Color.White, fontSize = 24.sp)
+            }
+            Tile("TikTok", Color(0xFF111111), Modifier, { model.openWeb("https://www.tiktok.com") }) {
+                Text("♪", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            }
+            Tile("Facebook", Color(0xFF1877F2), Modifier, { model.openWeb("https://m.facebook.com") }) {
+                Text("f", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            }
+            Tile("Instagram", Color(0xFFC13584), Modifier, { model.openWeb("https://www.instagram.com") }) {
+                Text("◎", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            }
+            Tile("Sites", Color(0xFF5B6B8C), Modifier, { model.openWeb("https://duckduckgo.com") }) {
+                Text("❖", color = Color.White, fontSize = 24.sp)
+            }
+        }
     }
 }
