@@ -57,6 +57,8 @@ private val TvSources = listOf(
     TvSource("Sénégal", "https://iptv-org.github.io/iptv/countries/sn.m3u"),
     TvSource("Cameroun", "https://iptv-org.github.io/iptv/countries/cm.m3u"),
     TvSource("France", "https://iptv-org.github.io/iptv/countries/fr.m3u"),
+    TvSource("Films", "https://iptv-org.github.io/iptv/categories/movies.m3u"),
+    TvSource("Séries", "https://iptv-org.github.io/iptv/categories/series.m3u"),
     TvSource("Monde", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8")
 )
 
