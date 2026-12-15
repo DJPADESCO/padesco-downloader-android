@@ -1,5 +1,8 @@
 package com.padesco.downloader
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -73,7 +76,8 @@ private class AnimeInfo(
     val score: String,
     val genres: String,
     val synopsis: String,
-    val poster: String
+    val poster: String,
+    val page: String
 )
 
 private object AnimeCache {
@@ -131,11 +135,31 @@ private fun loadAnime(query: String): List<AnimeInfo> {
                 if (item.isNull("score")) "" else item.optDouble("score", 0.0).toString(),
                 genres.joinToString(", "),
                 jsonText(item, "synopsis"),
-                poster
+                poster,
+                jsonText(item, "url")
             )
         )
     }
     return out.distinctBy { it.id }
+}
+
+private fun loadStreaming(id: Int): List<Pair<String, String>> {
+    val array = JSONObject(Sources.get(JIKAN_API + "/anime/" + id + "/streaming", "Films")).getJSONArray("data")
+    val out = ArrayList<Pair<String, String>>()
+    for (index in 0 until array.length()) {
+        val item = array.getJSONObject(index)
+        val name = jsonText(item, "name")
+        val url = jsonText(item, "url")
+        if (name.isNotEmpty() && url.startsWith("http")) out.add(name to url)
+    }
+    return out.distinctBy { it.second }
+}
+
+private fun animeOpen(context: Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+    }
 }
 
 private fun normalized(text: String): String = text.lowercase().filter { it.isLetterOrDigit() }
@@ -390,6 +414,16 @@ private fun AnimePage(info: AnimeInfo, matches: List<AnimeEpisode>, onBack: () -
     val bitmap by produceState<ImageBitmap?>(null, info.poster) {
         value = if (info.poster.isEmpty()) null else loadThumb(info.poster)
     }
+    val context = LocalContext.current
+    val links by produceState<List<Pair<String, String>>?>(null, info.id) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                loadStreaming(info.id)
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+    }
     val facts = ArrayList<String>()
     if (info.year.isNotEmpty()) facts.add(info.year)
     if (info.episodes > 0) facts.add(info.episodes.toString() + " épisodes")
@@ -434,6 +468,23 @@ private fun AnimePage(info: AnimeInfo, matches: List<AnimeEpisode>, onBack: () -
                         Text(episode.title, color = InkMain, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(episode.channel + " · " + animeLength(episode.seconds), color = InkSoft, fontSize = 12.sp)
                     }
+                }
+            }
+            Text("Regarder ailleurs, légalement", color = InkMain, fontWeight = FontWeight.Bold)
+            val found = links
+            if (found == null) {
+                CircularProgressIndicator(color = InkSoft)
+            } else {
+                if (found.isEmpty()) Text("Aucune plateforme connue pour cet animé.", color = InkSoft, fontSize = 14.sp)
+                found.forEach { (name, url) ->
+                    OutlinedButton(onClick = { animeOpen(context, url) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(name, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            if (info.page.startsWith("http")) {
+                OutlinedButton(onClick = { animeOpen(context, info.page) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Fiche MyAnimeList", fontWeight = FontWeight.Bold)
                 }
             }
             Text("Données : Jikan (MyAnimeList).", color = InkSoft, fontSize = 11.sp)
