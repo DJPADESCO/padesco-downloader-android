@@ -17,7 +17,7 @@ internal val PageMist = Color(0xFFAEB6CC)
 private val PageDeep = Color(0xFFE6ECF8)
 private val PageLine = Color(0xFFB8C3DD)
 
-private val LightPages = setOf("home", "result", "download", "me", "library", "settings", "privacy", "explore", "results", "games")
+private val LightPages = setOf("home", "result", "download", "me", "library", "settings", "privacy", "explore", "results", "games", "films")
 
 private val LightScheme = lightColorScheme(
     primary = Orange,

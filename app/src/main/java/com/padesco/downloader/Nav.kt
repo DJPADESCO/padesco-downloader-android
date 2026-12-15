@@ -82,6 +82,7 @@ val FloatingBarSpace = 92.dp
 private fun group(screen: String): String? = when (screen) {
     "download" -> "download"
     "games" -> "games"
+    "films" -> "films"
     "me", "library", "settings", "privacy" -> "me"
     else -> "home"
 }
@@ -95,7 +96,8 @@ fun MenuButton(model: AppModel, modifier: Modifier = Modifier) {
 fun FloatingBar(model: AppModel, downloading: Boolean, modifier: Modifier = Modifier) {
     val items = listOfNotNull(
         NavItem("home", Ic.home, "Accueil"),
-        NavItem("download", Ic.download, "Téléchargements"),
+        NavItem("films", Ic.film, "Films"),
+        NavItem("download", Ic.download, "Fichiers"),
         if (Features.games) NavItem("games", Ic.gamepad, "Jeux") else null,
         NavItem("me", MePerson, "Moi")
     )

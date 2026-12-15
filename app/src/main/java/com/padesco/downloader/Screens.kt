@@ -83,8 +83,8 @@ internal val Selected = Color(0xFFE3EBFF)
 class AppModel {
     private var saved: String? = null
     private var savedTrail: List<String> = emptyList()
-    private val tabNames = listOf("download", "games", "me")
-    private val insideTabs = listOf("home", "download", "games", "me", "library", "settings", "privacy")
+    private val tabNames = listOf("download", "films", "games", "me")
+    private val insideTabs = listOf("home", "films", "download", "games", "me", "library", "settings", "privacy")
     var autoPlay by mutableStateOf<Hit?>(null)
     private var shown by mutableStateOf("home")
     private val trail = ArrayList<String>()
@@ -125,7 +125,7 @@ class AppModel {
 
     fun goBack() {
         val now = shown
-        if (now == "download" || now == "games" || now == "me") {
+        if (now == "download" || now == "games" || now == "films" || now == "me") {
             screen = "home"
             return
         }

@@ -81,7 +81,7 @@ import kotlinx.coroutines.withContext
 private const val PIP_ACTION = "com.padesco.downloader.PIP"
 private const val PIP_CODE = "pdl_pip"
 
-private val TabOrder = listOf("home", "download", "games", "me")
+private val TabOrder = listOf("home", "films", "download", "games", "me")
 
 private fun screenTransition(from: String, to: String): ContentTransform {
     val a = TabOrder.indexOf(from)
@@ -806,6 +806,7 @@ fun App() {
                             "list" -> ListScreen(model)
                             "shorts" -> ShortsScreen(model)
                             "games" -> GamesScreen(model)
+                            "films" -> FilmsScreen(model, actions)
                             "shop" -> ShopScreen(model)
                             "sample" -> SampleScreen(model, { model.goBack() }) { address ->
                                 model.url = address
