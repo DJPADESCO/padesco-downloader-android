@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,8 +96,14 @@ private fun freeFilmHit(film: FreeFilm): Hit = Hit(
     if (film.year > 0) film.year.toString() else ""
 )
 
+private val SensitiveFilm = Regex("\\b(sex\\w*|porn\\w*|nude|nudity|erotic\\w*|grindhouse|xxx)\\b|concentration camp", RegexOption.IGNORE_CASE)
+
+private fun sensitiveFilm(film: FreeFilm): Boolean =
+    SensitiveFilm.containsMatchIn(film.title + " " + film.description)
+
 @Composable
 fun FilmsScreen(model: AppModel, actions: Actions) {
+    val context = LocalContext.current
     var films by remember { mutableStateOf(FreeFilmsCache.list) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
@@ -142,12 +149,16 @@ fun FilmsScreen(model: AppModel, actions: Actions) {
     }
 
     val current = films
-    val shown = if (current == null) {
+    val adultOk = Adult.allowed(context)
+    val visible = current?.filter { film ->
+        !Parental.blockedText(context, film.title + " " + film.description) && (adultOk || !sensitiveFilm(film))
+    }
+    val shown = if (visible == null) {
         emptyList()
     } else if (query.isBlank()) {
-        current
+        visible
     } else {
-        current.filter { it.title.contains(query.trim(), ignoreCase = true) }
+        visible.filter { it.title.contains(query.trim(), ignoreCase = true) }
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
