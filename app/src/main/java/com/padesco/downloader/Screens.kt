@@ -498,13 +498,11 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scroll)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MenuButton(model)
-            Logo()
-        }
         OutlinedTextField(
             value = model.url,
             onValueChange = { model.url = it },
@@ -523,8 +521,9 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth().tourTarget("home.url")
+            modifier = Modifier.weight(1f).tourTarget("home.url")
         )
+        }
         HomeSuggestions(model, actions)
         if (model.url.isNotBlank()) {
             Button(

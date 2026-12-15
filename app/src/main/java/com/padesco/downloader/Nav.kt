@@ -253,12 +253,12 @@ fun HomeCards(model: AppModel, actions: Actions) {
     @Composable
     fun Tile(label: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
         Column(
-            Modifier.width(68.dp).clip(RoundedCornerShape(16.dp)).clickable { onClick() }.then(modifier),
+            Modifier.width(60.dp).clip(RoundedCornerShape(16.dp)).clickable { onClick() }.then(modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)).background(color), contentAlignment = Alignment.Center) { content() }
-            Text(label, color = InkMain, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(color), contentAlignment = Alignment.Center) { content() }
+            Text(label, color = InkMain, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
     Row(
@@ -267,27 +267,32 @@ fun HomeCards(model: AppModel, actions: Actions) {
     ) {
         if (Features.explorer) {
             Tile("Explorer", Navy, Modifier.tourTarget("home.explorer"), { model.screen = "explore" }) {
-                Icon(Ic.compass, contentDescription = null, tint = Orange, modifier = Modifier.size(30.dp))
+                Icon(Ic.compass, contentDescription = null, tint = Orange, modifier = Modifier.size(26.dp))
             }
         }
         Tile("Applications", Navy, Modifier, { model.screen = "shop" }) {
-            Icon(Ic.download, contentDescription = null, tint = Orange, modifier = Modifier.size(28.dp))
+            Icon(Ic.download, contentDescription = null, tint = Orange, modifier = Modifier.size(24.dp))
         }
         if (!Kids.on) {
             Tile("YouTube", Color(0xFFE53935), Modifier, { model.openWeb("https://m.youtube.com") }) {
                 Text("▶", color = Color.White, fontSize = 24.sp)
+                Thumbnail("https://www.google.com/s2/favicons?domain=youtube.com&sz=128", Modifier.fillMaxSize())
             }
             Tile("TikTok", Color(0xFF111111), Modifier, { model.openWeb("https://www.tiktok.com") }) {
                 Text("♪", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Thumbnail("https://www.google.com/s2/favicons?domain=tiktok.com&sz=128", Modifier.fillMaxSize())
             }
             Tile("Facebook", Color(0xFF1877F2), Modifier, { model.openWeb("https://m.facebook.com") }) {
                 Text("f", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Thumbnail("https://www.google.com/s2/favicons?domain=facebook.com&sz=128", Modifier.fillMaxSize())
             }
             Tile("Instagram", Color(0xFFC13584), Modifier, { model.openWeb("https://www.instagram.com") }) {
                 Text("◎", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Thumbnail("https://www.google.com/s2/favicons?domain=instagram.com&sz=128", Modifier.fillMaxSize())
             }
             Tile("Sites", Color(0xFF5B6B8C), Modifier, { model.openWeb("https://duckduckgo.com") }) {
                 Text("❖", color = Color.White, fontSize = 24.sp)
+                Thumbnail("https://www.google.com/s2/favicons?domain=duckduckgo.com&sz=128", Modifier.fillMaxSize())
             }
         }
     }
