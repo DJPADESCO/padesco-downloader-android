@@ -223,6 +223,7 @@ fun FilmsHome(model: AppModel) {
         ) {
             MenuButton(model)
             Text("Films", color = InkMain, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            HomeTvButton { TvState.open = true }
         }
         PdlSearchField(query, { query = it }, "Un film, un animé, une chaîne", Modifier.padding(horizontal = 20.dp))
         if (needle.isEmpty()) {
@@ -477,7 +478,7 @@ private fun LiveBadge(modifier: Modifier) {
 @Composable
 private fun HomeBanner(item: HomeItem, onPlay: () -> Unit) {
     val shape = RoundedCornerShape(26.dp)
-    Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(210.dp).pressable(onPlay)) {
+    Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().aspectRatio(1.8f).pressable(onPlay)) {
         PdlImage(item.image, Modifier.fillMaxSize(), shape)
         Box(
             Modifier
@@ -487,7 +488,7 @@ private fun HomeBanner(item: HomeItem, onPlay: () -> Unit) {
         )
         Column(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("À la une", color = Sky, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(item.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(item.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Blue).padding(horizontal = 20.dp, vertical = 9.dp)) {
                 Text("Regarder", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
@@ -523,5 +524,24 @@ private fun HomeWideButton(label: String, onClick: () -> Unit) {
         Box(Modifier.pressable(onClick).clip(RoundedCornerShape(24.dp)).background(Navy).padding(horizontal = 26.dp, vertical = 12.dp)) {
             Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+@Composable
+private fun HomeTvButton(onClick: () -> Unit) {
+    val transition = rememberInfiniteTransition(label = "tvButton")
+    val glow by transition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "tvGlow"
+    )
+    Row(
+        Modifier.pressable(onClick).clip(RoundedCornerShape(20.dp)).background(Navy).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(Modifier.size(8.dp).graphicsLayer { alpha = glow }.clip(CircleShape).background(Color(0xFFFF4D4D)))
+        Text("TV en direct", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }

@@ -316,7 +316,7 @@ private fun TrendPage(trend: Trend, onBack: () -> Unit) {
             } else {
                 Text(info.third.second, color = InkSoft, fontSize = 14.sp)
             }
-            OutlinedButton(
+            if (info.third.second.isNotEmpty()) OutlinedButton(
                 onClick = {
                     val link = info.third.first.ifEmpty { "https://www.themoviedb.org/" + (if (trend.series) "tv" else "movie") + "/" + trend.id + "/watch" }
                     trendOpen(context, link)
