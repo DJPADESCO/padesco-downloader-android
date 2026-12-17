@@ -1,10 +1,11 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 const API = "https://www.googleapis.com/youtube/v3/";
 const PAGES = 4;
 const KEEP = 40;
-const MIN_SECONDS = { film: 2400, anime: 600 };
+const MIN_SECONDS = { film: 2400, anime: 600, replay: 300 };
+const REGIONS = (process.env.PDL_REGIONS || "TG,CI,BJ,SN,CM,FR").split(",").map((code) => code.trim().toUpperCase()).filter(Boolean);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const CHANNELS = [
@@ -21,6 +22,15 @@ export const CHANNELS = [
 ];
 
 export class QuotaError extends Error {}
+
+export function playable(restriction, regions = REGIONS) {
+  if (!restriction) return true;
+  const blocked = restriction.blocked || [];
+  const allowed = restriction.allowed;
+  if (blocked.some((code) => regions.includes(code))) return false;
+  if (allowed && !regions.every((code) => allowed.includes(code))) return false;
+  return true;
+}
 
 async function call(fetchImpl, key, path, params) {
   const url = new URL(API + path);
@@ -85,6 +95,7 @@ export async function build(fetchImpl = fetch, options = {}) {
   const pause = options.pause === undefined ? 200 : options.pause;
   const channels = options.channels || CHANNELS;
   const log = options.log || (() => {});
+  const regions = options.regions || REGIONS;
   const videos = [];
   const seen = new Set();
   const done = [];
@@ -112,6 +123,7 @@ export async function build(fetchImpl = fetch, options = {}) {
     }
     const min = MIN_SECONDS[channel.kind] || 600;
     let kept = 0;
+    let blocked = 0;
     for (const item of items) {
       if (kept >= KEEP) break;
       const status = item.status || {};
@@ -119,6 +131,10 @@ export async function build(fetchImpl = fetch, options = {}) {
       const live = (item.snippet || {}).liveBroadcastContent;
       if (status.privacyStatus !== "public" || status.embeddable !== true) continue;
       if (live && live !== "none") continue;
+      if (!playable((item.contentDetails || {}).regionRestriction, regions)) {
+        blocked += 1;
+        continue;
+      }
       if (length < min || seen.has(item.id)) continue;
       seen.add(item.id);
       kept += 1;
@@ -135,9 +151,32 @@ export async function build(fetchImpl = fetch, options = {}) {
       });
     }
     done.push({ id: found.id, name: channel.name, kind: channel.kind, lang: channel.lang, count: kept });
-    log(channel.name + " : " + kept + " vidéos");
+    log(channel.name + " : " + kept + " vidéos" + (blocked ? ", " + blocked + " bloquées dans la région" : ""));
   }
   return { updated: new Date().toISOString(), count: videos.length, channels: done, videos };
+}
+
+async function withExtra() {
+  try {
+    const extra = JSON.parse(await readFile(new URL("./youtube-extra.json", import.meta.url), "utf8"));
+    return CHANNELS.concat(Array.isArray(extra) ? extra : []);
+  } catch (e) {
+    return CHANNELS;
+  }
+}
+
+async function findChannels(key, text) {
+  const found = await call(fetch, key, "search", { part: "snippet", type: "channel", q: text, maxResults: 5 });
+  const ids = (found.items || []).map((item) => (item.snippet || {}).channelId || (item.id || {}).channelId).filter(Boolean);
+  if (!ids.length) {
+    console.log("Aucune chaîne trouvée.");
+    return;
+  }
+  const data = await call(fetch, key, "channels", { part: "snippet,statistics", id: ids.join(",") });
+  for (const item of data.items || []) {
+    const info = item.snippet || {};
+    console.log(item.id + " | " + info.title + " | " + (info.customUrl || "") + " | " + ((item.statistics || {}).subscriberCount || "?") + " abonnés | " + (info.country || "?"));
+  }
 }
 
 async function main() {
@@ -146,9 +185,19 @@ async function main() {
     console.error("YOUTUBE_KEY est vide : rien n'est modifié.");
     process.exit(1);
   }
+  const find = process.argv.indexOf("--find");
+  if (find > 0) {
+    try {
+      await findChannels(key, process.argv.slice(find + 1).join(" "));
+    } catch (e) {
+      console.error("Erreur : " + e.message);
+      process.exit(1);
+    }
+    return;
+  }
   let result;
   try {
-    result = await build(fetch, { key, log: (line) => console.log(line) });
+    result = await build(fetch, { key, channels: await withExtra(), log: (line) => console.log(line) });
   } catch (e) {
     console.error(e instanceof QuotaError ? "Quota YouTube atteint : réessaie demain, le fichier n'est pas modifié." : "Erreur : " + e.message);
     process.exit(1);
