@@ -1,15 +1,16 @@
 package com.padesco.downloader
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +61,9 @@ private const val HOME_YOUTUBE = "https://pdl-backend.vercel.app/youtube.json"
 private const val HOME_TMDB = "https://pdl-backend.vercel.app/api/tmdb?path="
 private const val HOME_TMDB_IMAGE = "https://image.tmdb.org/t/p/w342"
 
+private val EpisodeTag = Regex("""\(?\s*(?<![\p{L}\p{N}])(?:episode|épisode|ep|folge)(?![\p{L}\p{N}])\.?\s*#?\s*(\d{1,4})""", RegexOption.IGNORE_CASE)
+private val SeasonTag = Regex("""\bS(\d{1,2})\s*[:. ]?\s*E(\d{1,4})\b""", RegexOption.IGNORE_CASE)
+
 object ClassicsState {
     var open by mutableStateOf(false)
 }
@@ -69,7 +73,10 @@ private class HomeItem(
     val sub: String,
     val image: String,
     val badge: String,
-    val hit: Hit?
+    val hit: Hit?,
+    val lang: String = "",
+    val episodes: List<HomeItem> = emptyList(),
+    val episode: Int = 0
 )
 
 private class HomeData(
@@ -77,42 +84,136 @@ private class HomeData(
     val animes: List<HomeItem>,
     val movies: List<HomeItem>,
     val shows: List<HomeItem>,
-    val tv: List<HomeItem>
+    val tv: List<HomeItem>,
+    val replays: List<HomeItem>
 ) {
-    fun isEmpty(): Boolean = films.isEmpty() && animes.isEmpty() && movies.isEmpty() && shows.isEmpty() && tv.isEmpty()
+    fun isEmpty(): Boolean = films.isEmpty() && animes.isEmpty() && movies.isEmpty() && shows.isEmpty() && tv.isEmpty() && replays.isEmpty()
 }
 
-private class HomeSection(val title: String, val items: List<HomeItem>, val kind: Int, val onAll: () -> Unit)
+private class YoutubeSets(val films: List<HomeItem>, val animes: List<HomeItem>, val replays: List<HomeItem>)
+
+private class HomeSection(val title: String, val items: List<HomeItem>, val kind: Int, val onAll: (() -> Unit)?)
+
+private class Episode(val item: HomeItem, val series: String, val number: Int)
 
 private object HomeCache {
     var data: HomeData? = null
 }
 
+private object HomeLang {
+    var code by mutableStateOf("")
+}
+
+private object SeriesState {
+    var current by mutableStateOf<HomeItem?>(null)
+}
+
 private fun dayNumber(): Long = System.currentTimeMillis() / 86400000L
 
-private fun youtubeItems(context: Context): Pair<List<HomeItem>, List<HomeItem>> {
+private fun langName(code: String): String = when (code) {
+    "fr" -> "Français"
+    "en" -> "Anglais"
+    "de" -> "Allemand"
+    "es" -> "Espagnol"
+    "pt" -> "Portugais"
+    "it" -> "Italien"
+    "ja" -> "Japonais"
+    else -> code.uppercase()
+}
+
+private fun seriesKey(title: String): String = title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "")
+
+private fun parseEpisode(title: String): Pair<String, Int>? {
+    val season = SeasonTag.find(title)
+    val episode = EpisodeTag.find(title)
+    val number: Int
+    val start: Int
+    if (season != null) {
+        number = season.groupValues[1].toInt() * 1000 + season.groupValues[2].toInt()
+        start = season.range.first
+    } else if (episode != null) {
+        number = episode.groupValues[1].toInt()
+        start = episode.range.first
+    } else {
+        return null
+    }
+    val base = title.substring(0, start).trim().trimEnd('-', '–', '—', ':', '|', ',', '(', '[', ' ').trim()
+    if (base.length < 3) return null
+    return Pair(base, number)
+}
+
+private fun groupSeries(list: List<HomeItem>): List<HomeItem> {
+    val parsed = HashMap<HomeItem, Episode>()
+    val byKey = HashMap<String, ArrayList<Episode>>()
+    for (item in list) {
+        val found = parseEpisode(item.title) ?: continue
+        val entry = Episode(item, found.first, found.second)
+        parsed[item] = entry
+        byKey.getOrPut(seriesKey(found.first)) { ArrayList() }.add(entry)
+    }
+    val done = HashSet<String>()
+    val out = ArrayList<HomeItem>()
+    for (item in list) {
+        val entry = parsed[item]
+        if (entry == null) {
+            out.add(item)
+            continue
+        }
+        val key = seriesKey(entry.series)
+        val members = byKey[key] ?: ArrayList()
+        if (members.size < 2) {
+            out.add(item)
+            continue
+        }
+        if (!done.add(key)) continue
+        val sorted = members.sortedBy { it.number }.map { member ->
+            HomeItem(member.item.title, member.item.sub, member.item.image, member.item.badge, member.item.hit, member.item.lang, emptyList(), member.number)
+        }
+        out.add(
+            HomeItem(
+                entry.series,
+                sorted.size.toString() + " épisodes",
+                sorted.first().image,
+                if (item.badge == "Animé") "Animé" else "Série",
+                sorted.first().hit,
+                item.lang,
+                sorted
+            )
+        )
+    }
+    return out
+}
+
+private fun episodeLabel(number: Int): String =
+    if (number <= 0) "Épisode" else if (number >= 1000) "Saison " + (number / 1000) + " · Épisode " + (number % 1000) else "Épisode " + number
+
+private fun youtubeItems(context: Context): YoutubeSets {
     val array = JSONObject(Sources.get(HOME_YOUTUBE, "Films")).getJSONArray("videos")
     val films = ArrayList<HomeItem>()
     val animes = ArrayList<HomeItem>()
+    val replays = ArrayList<HomeItem>()
     val seen = HashSet<String>()
     for (index in 0 until array.length()) {
         val item = array.getJSONObject(index)
         val id = item.optString("id")
         val kind = item.optString("kind")
-        if (id.isEmpty() || (kind != "film" && kind != "anime") || !seen.add(id)) continue
+        if (id.isEmpty() || (kind != "film" && kind != "anime" && kind != "replay") || !seen.add(id)) continue
         val title = item.optString("title", id)
         val channel = item.optString("channelName")
         if (Parental.blockedText(context, title + " " + channel)) continue
+        val lang = item.optString("lang")
         val thumb = item.optString("thumb").ifEmpty { "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg" }
         val hit = Hit(title, "https://www.youtube.com/watch?v=" + id, channel, thumb, "", false, "YouTube", -1L, "", true)
         if (kind == "anime") {
-            animes.add(HomeItem(title, channel, thumb, "Animé", hit))
+            animes.add(HomeItem(title, channel, thumb, "Animé", hit, lang))
+        } else if (kind == "replay") {
+            replays.add(HomeItem(title, channel, thumb, "Replay", hit, lang))
         } else {
-            films.add(HomeItem(title, channel, thumb, "Film", hit))
+            films.add(HomeItem(title, channel, thumb, "Film", hit, lang))
         }
     }
     val random = java.util.Random(dayNumber())
-    return Pair(films.shuffled(random), animes.shuffled(random))
+    return YoutubeSets(groupSeries(films.shuffled(random)), groupSeries(animes.shuffled(random)), replays)
 }
 
 private fun trendItems(context: Context, series: Boolean): List<HomeItem> {
@@ -135,7 +236,7 @@ private suspend fun loadHome(context: Context): HomeData = coroutineScope {
         try {
             youtubeItems(context)
         } catch (e: Exception) {
-            Pair(emptyList<HomeItem>(), emptyList<HomeItem>())
+            YoutubeSets(emptyList(), emptyList(), emptyList())
         }
     }
     val movies = async {
@@ -159,9 +260,37 @@ private suspend fun loadHome(context: Context): HomeData = coroutineScope {
             emptyList<HomeItem>()
         }
     }
-    val pair = youtube.await()
-    HomeData(pair.first, pair.second, movies.await(), shows.await(), tv.await())
+    val sets = youtube.await()
+    HomeData(sets.films, sets.animes, movies.await(), shows.await(), tv.await(), sets.replays)
 }
+
+private fun languagesOf(data: HomeData): List<String> {
+    val device = java.util.Locale.getDefault().language
+    return (data.films + data.animes + data.replays)
+        .map { it.lang }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .sortedWith(compareBy<String>({ if (it == device) 0 else 1 }, { langName(it) }))
+}
+
+private fun activeLang(data: HomeData): String {
+    val available = languagesOf(data)
+    val chosen = HomeLang.code
+    if (chosen == "all") return ""
+    if (chosen.isNotEmpty() && chosen in available) return chosen
+    val device = java.util.Locale.getDefault().language
+    return if (device in available) device else ""
+}
+
+private fun HomeData.byLang(code: String): HomeData =
+    if (code.isEmpty()) this else HomeData(
+        films.filter { it.lang == code },
+        animes.filter { it.lang == code },
+        movies,
+        shows,
+        tv,
+        replays.filter { it.lang == code }
+    )
 
 private fun mixItems(first: List<HomeItem>, second: List<HomeItem>, limit: Int): List<HomeItem> {
     val out = ArrayList<HomeItem>()
@@ -175,6 +304,10 @@ private fun mixItems(first: List<HomeItem>, second: List<HomeItem>, limit: Int):
 }
 
 private fun openItem(model: AppModel, item: HomeItem) {
+    if (item.episodes.isNotEmpty()) {
+        SeriesState.current = item
+        return
+    }
     val hit = item.hit
     if (hit != null) {
         model.autoPlay = hit
@@ -212,8 +345,17 @@ fun FilmsHome(model: AppModel) {
         }
     }
 
+    val openSeries = SeriesState.current
+    if (openSeries != null) {
+        SeriesPage(model, openSeries)
+        return
+    }
+
     val current = data
     val needle = query.trim()
+    val languages = if (current != null) languagesOf(current) else emptyList()
+    val code = if (current != null) activeLang(current) else ""
+    val shown = remember(current, code) { current?.byLang(code) }
 
     Column(Modifier.fillMaxSize().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(
@@ -228,19 +370,26 @@ fun FilmsHome(model: AppModel) {
         PdlSearchField(query, { query = it }, "Un film, un animé, une chaîne", Modifier.padding(horizontal = 20.dp))
         if (needle.isEmpty()) {
             PdlTabs(listOf("Pour toi", "Films", "Séries", "Animés", "TV"), tab) { tab = it }
+            if (languages.size > 1 && tab != 2 && tab != 4) {
+                val labels = listOf("Toutes") + languages.map { langName(it) }
+                val selected = if (code.isEmpty()) 0 else languages.indexOf(code) + 1
+                PdlTabs(labels, selected, true) { index ->
+                    HomeLang.code = if (index == 0) "all" else languages[index - 1]
+                }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (current == null) {
+            if (shown == null) {
                 if (failed) {
                     HomeFailure { attempt += 1 }
                 } else {
                     HomeSkeleton()
                 }
             } else if (needle.isNotEmpty()) {
-                HomeResults(model, current, needle)
+                HomeResults(model, shown, needle)
             } else {
                 Crossfade(targetState = tab, animationSpec = tween(220), label = "homeTab") { index ->
-                    HomeBody(model, current, index)
+                    HomeBody(model, shown, index)
                 }
             }
         }
@@ -281,7 +430,7 @@ private fun HomeSkeleton() {
 @Composable
 private fun HomeResults(model: AppModel, data: HomeData, needle: String) {
     val results = remember(data, needle) {
-        (data.films + data.animes + data.movies + data.shows + data.tv)
+        (data.films + data.animes + data.movies + data.shows + data.tv + data.replays)
             .filter { it.title.contains(needle, ignoreCase = true) }
             .take(60)
     }
@@ -303,6 +452,54 @@ private fun HomeResults(model: AppModel, data: HomeData, needle: String) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(item.title, color = InkMain, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(item.badge + if (item.sub.isNotEmpty()) " · " + item.sub else "", color = InkSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeriesPage(model: AppModel, series: HomeItem) {
+    BackHandler { SeriesState.current = null }
+    val first = series.episodes.firstOrNull()
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = FloatingBarSpace + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item { Round(Ic.back, "Retour") { SeriesState.current = null } }
+        item {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                PdlImage(series.image, Modifier.fillMaxSize(), RoundedCornerShape(22.dp))
+                PdlBadge(series.badge, if (series.badge == "Animé") Blue else Navy, Modifier.align(Alignment.TopStart).padding(10.dp))
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(series.title, color = InkMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(series.sub, color = InkSoft, fontSize = 14.sp)
+            }
+        }
+        if (first != null) {
+            item {
+                Box(
+                    Modifier.fillMaxWidth().pressable { openItem(model, first) }.clip(RoundedCornerShape(24.dp)).background(Blue).padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Commencer : " + episodeLabel(first.episode).lowercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        items(series.episodes) { episode ->
+            Row(
+                Modifier.fillMaxWidth().pressable { openItem(model, episode) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PdlImage(episode.image, Modifier.width(112.dp).aspectRatio(16f / 9f), RoundedCornerShape(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(episodeLabel(episode.episode), color = InkMain, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(episode.title, color = InkSoft, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -343,6 +540,7 @@ private fun HomeBody(model: AppModel, data: HomeData, tab: Int) {
             }
             val sections = listOf(
                 HomeSection("TV en direct", data.tv, 2, allTv),
+                HomeSection("Replays des chaînes", data.replays, 0, null),
                 HomeSection("Films populaires", data.movies, 1, allTrends),
                 HomeSection("Séries populaires", data.shows, 1, allTrends),
                 HomeSection("Animés", data.animes, 0, allAnimes)
@@ -377,6 +575,10 @@ private fun HomeBody(model: AppModel, data: HomeData, tab: Int) {
         } else {
             item { PdlSection("TV en direct", allTv) }
             gridRows(data.tv, 3, 2, open)
+            if (data.replays.isNotEmpty()) {
+                item { PdlSection("Replays des chaînes", null) }
+                gridRows(data.replays.take(20), 2, 0, open)
+            }
             item { HomeWideButton("Toutes les chaînes") { TvState.open = true } }
         }
     }
@@ -490,7 +692,7 @@ private fun HomeBanner(item: HomeItem, onPlay: () -> Unit) {
             Text("À la une", color = Sky, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(item.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Blue).padding(horizontal = 20.dp, vertical = 9.dp)) {
-                Text("Regarder", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(if (item.episodes.isNotEmpty()) "Voir les épisodes" else "Regarder", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

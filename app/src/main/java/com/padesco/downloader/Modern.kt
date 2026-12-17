@@ -142,7 +142,7 @@ fun PdlSearchField(value: String, onChange: (String) -> Unit, placeholder: Strin
 }
 
 @Composable
-fun PdlTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+fun PdlTabs(labels: List<String>, selected: Int, compact: Boolean = false, onSelect: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -159,9 +159,9 @@ fun PdlTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
                     .clip(shape)
                     .background(fill)
                     .border(BorderStroke(1.dp, line), shape)
-                    .padding(horizontal = 16.dp, vertical = 9.dp)
+                    .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 6.dp else 9.dp)
             ) {
-                Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(label, color = ink, fontSize = if (compact) 13.sp else 14.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
