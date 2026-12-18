@@ -269,7 +269,8 @@ object Discover {
                                 emptyList()
                             }
                         }
-                        results[index] = if (pool.watch) hits.map { it.copy(watch = true) } else hits
+                        val kept = hits.filter { !it.source.equals("YouTube", true) || it.views < 0 || it.views >= 2000 }
+                        results[index] = if (pool.watch) kept.map { it.copy(watch = true) } else kept
                         rows = wanted.indices.mapNotNull { i -> results[i]?.takeIf { it.isNotEmpty() }?.let { wanted[i].title to it } }
                         hits.take(6).forEach { hit -> hit.image?.let { address -> launch { loadThumb(address) } } }
                     }

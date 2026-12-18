@@ -69,7 +69,7 @@ fun DiscoverChips() {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box {
-            OutlinedButton(onClick = { menu = true }) { Text(country + " ▾", color = InkMain, maxLines = 1, softWrap = false) }
+            PdlPill(country + " ▾", false) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 Countries.list.forEach { name ->
                     DropdownMenuItem(
@@ -86,11 +86,7 @@ fun DiscoverChips() {
             }
         }
         (listOf("Tout") + Discover.rows.map { it.first }).forEach { name ->
-            FilterChip(
-                selected = Discover.category == name,
-                onClick = { Discover.category = name },
-                label = { Text(name, maxLines = 1, softWrap = false) }
-            )
+            PdlPill(name, Discover.category == name) { Discover.category = name }
         }
     }
 }

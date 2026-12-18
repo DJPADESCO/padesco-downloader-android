@@ -503,24 +503,12 @@ fun HomeScreen(model: AppModel, status: DownloadStatus, optimized: Boolean, acti
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MenuButton(model)
-        OutlinedTextField(
+        PdlHomeSearch(
             value = model.url,
-            onValueChange = { model.url = it },
-            placeholder = { Text("Lien ou titre", color = Grey) },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { if (canAnalyze && model.url.isNotBlank()) actions.analyze() }),
-            leadingIcon = { Icon(Ic.search, contentDescription = null, tint = InkSoft) },
-            trailingIcon = {
-                Box(Modifier.padding(end = 6.dp)) {
-                    if (model.url.isEmpty()) {
-                        Round(Ic.paste, "Coller", Orange, Navy) { actions.paste() }
-                    } else {
-                        Round(Ic.close, "Effacer") { model.url = "" }
-                    }
-                }
-            },
+            onChange = { model.url = it },
+            placeholder = "Lien ou titre",
+            onSearch = { if (canAnalyze && model.url.isNotBlank()) actions.analyze() },
+            onPaste = { actions.paste() },
             modifier = Modifier.weight(1f).tourTarget("home.url")
         )
         }
