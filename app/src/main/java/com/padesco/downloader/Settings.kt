@@ -131,7 +131,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             title = { Text("Nous contacter") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Une question, un problème ou une idée ? Écris directement à DJ PADESCO. Ton message contient la version de PDL et le modèle de ton téléphone, pour l'aider à comprendre.", fontSize = 14.sp)
+                    Text("Pour toute question, tout problème ou toute suggestion, DJ PADESCO répond par WhatsApp ou par e-mail. Le message envoyé inclut la version de PDL et le modèle de l'appareil afin de faciliter l'assistance.", fontSize = 14.sp)
                     PdlLinkButton(onClick = { Contact.whatsapp(context) }) { Text("WhatsApp : ${Contact.PHONE_SHOWN}") }
                     PdlLinkButton(onClick = { Contact.email(context) }) { Text("E-mail : ${Contact.EMAIL}") }
                 }
@@ -210,7 +210,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
     if (ask.isNotEmpty() && !forgot) {
         AlertDialog(
             onDismissRequest = { closeAsk() },
-            title = { Text(if (ask == "set") "Choisis un code à 4 chiffres" else "Entre ton code") },
+            title = { Text(if (ask == "set") "Choisir un code à 4 chiffres" else "Saisir le code") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -238,7 +238,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                         } else {
                             wrong = true
                             val wait = Parental.lockedSeconds(context)
-                            lockNote = if (wait > 0L) "Trop d'essais. Réessaie dans $wait s." else ""
+                            lockNote = if (wait > 0L) "Trop de tentatives. Réessayer dans $wait s." else ""
                         }
                     }
                 }) { Text(if (ask == "set") "Suivant" else "Valider") }
@@ -252,10 +252,10 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
     ) {
         TopBar("Réglages") { model.screen = "me" }
         Section("Téléchargement") {
-            Line(Ic.star2, "Mode Pro", "Haute qualité et options avancées") {
+            Line(Ic.star2, "Mode Pro", "Qualité maximale et options de téléchargement avancées") {
                 Switch(checked = model.mode == "pro", onCheckedChange = { actions.mode(if (it) "pro" else "simple") })
             }
-            Line(Ic.refresh, "Wi-Fi seulement", "Pas de téléchargement avec les données mobiles") {
+            Line(Ic.refresh, "Wi-Fi seulement", "Télécharger uniquement lorsque le Wi-Fi est connecté") {
                 Switch(checked = model.wifiOnly, onCheckedChange = {
                     model.wifiOnly = it
                     context.getSharedPreferences("padesco", 0).edit().putBoolean("wifionly", it).apply()
@@ -263,13 +263,13 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             }
         }
         Section("Notifications") {
-            if (BuildConfig.SELF_UPDATE) Line(Ic.refresh, "Nouvelle version", "Une seule alerte discrète par version") {
+            if (BuildConfig.SELF_UPDATE) Line(Ic.refresh, "Nouvelle version", "Une notification unique pour chaque mise à jour") {
                 Switch(checked = model.alerts, onCheckedChange = {
                     model.alerts = it
                     context.getSharedPreferences("padesco", 0).edit().putBoolean("updatealerts", it).apply()
                 })
             }
-            Line(Ic.star, "Nouveautés", "Au plus une alerte discrète par jour") {
+            Line(Ic.star, "Nouveautés", "Au maximum une notification par jour") {
                 Switch(checked = model.news, onCheckedChange = {
                     model.news = it
                     context.getSharedPreferences("padesco", 0).edit().putBoolean("newsalerts", it).apply()
@@ -280,7 +280,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             Line(
                 Ic.shield,
                 "Code parental",
-                if (model.parental) "Activé. Protège la sortie de PDL Kids. Un code est demandé pour l'enlever." else "Choisis un code à 4 chiffres pour protéger PDL Kids."
+                if (model.parental) "Activé. Un code est requis pour quitter PDL Kids ou désactiver cette protection." else "Protège PDL Kids par un code à 4 chiffres."
             ) {
                 Switch(checked = model.parental, onCheckedChange = { ask = if (it) "set" else "unset" })
             }
@@ -288,15 +288,15 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 Line(
                     Ic.lock,
                     "Questions de secours",
-                    if (Parental.hasRecovery(context)) "Ajoutées. Touche pour les changer (code demandé)." else "Pas encore ajoutées. Elles servent si tu oublies le code.",
+                    if (Parental.hasRecovery(context)) "Configurées. Appuyer pour les modifier (code requis)." else "Non configurées. Elles permettent de récupérer l'accès en cas d'oubli du code.",
                     onClick = { ask = "questions" }
                 )
             }
             Line(
                 Ic.lock,
                 "Contenus adultes (18+)",
-                if (Adult.enabled) "Activés. Jamais proposés dans PDL Kids ni dans les recommandations."
-                else "Désactivés : le filtre bloque les sites et recherches pour adultes. Tu peux aussi les régler depuis Explorer."
+                if (Adult.enabled) "Activés. Jamais affichés dans PDL Kids ni dans les recommandations."
+                else "Désactivés. Les sites et les recherches pour adultes sont bloqués. Ce réglage est aussi disponible dans Explorer."
             ) {
                 Switch(checked = Adult.enabled, onCheckedChange = {
                     adultNote = ""
@@ -310,7 +310,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             Line(
                 Ic.shield,
                 "Mode Kids",
-                if (Kids.on) "Activé. Filtrage renforcé, sans navigateur web." else "Espace enfant séparé, sans navigateur : contenus et jeux adaptés dès le départ. On y entre librement ; le code parental protège l'espace parent et la sortie."
+                if (Kids.on) "Activé. Filtrage renforcé, sans navigateur web." else "Espace dédié aux enfants, sans navigateur, avec des contenus et des jeux adaptés. L'accès est libre ; le code parental protège l'espace parent et la sortie."
             ) {
                 Switch(checked = Kids.on, onCheckedChange = {
                     if (it) {
@@ -325,19 +325,19 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             if (kidsNote.isNotEmpty()) Text(kidsNote, color = InkAlert)
         }
         Section("Lecteur") {
-            Line(Ic.pip, "Fenêtre flottante automatique", "La vidéo continue dans une petite fenêtre quand tu quittes PDL (Android 8 et plus)") {
+            Line(Ic.pip, "Fenêtre flottante automatique", "La lecture se poursuit dans une petite fenêtre lorsque l'application est quittée (Android 8 et versions ultérieures)") {
                 Switch(checked = WatchPrefs.autoPip, onCheckedChange = { WatchPrefs.setAutoPip(context, it) })
             }
-            Line(Ic.queue, "Afficher « À suivre »", "Propositions sous les vidéos et musiques en ligne") {
+            Line(Ic.queue, "Afficher «\u00A0À suivre\u00A0»", "Suggestions affichées sous les vidéos et musiques en ligne") {
                 Switch(checked = WatchPrefs.related, onCheckedChange = { WatchPrefs.setRelated(context, it) })
             }
         }
         Section("Sons") {
-            Line(Ic.sound, "Voix assistant") { Switch(checked = model.voice, onCheckedChange = actions.voice) }
+            Line(Ic.sound, "Voix de l'assistant") { Switch(checked = model.voice, onCheckedChange = actions.voice) }
             Line(Ic.note, "Effets sonores") { Switch(checked = model.effects, onCheckedChange = actions.effects) }
         }
         Section("Affichage") {
-            Line(Ic.settings, "Taille du texte", "Normal garde le texte compact, même si ton téléphone est en grand.")
+            Line(Ic.settings, "Taille du texte", "Le réglage Normal conserve un texte compact, même lorsque la taille de police du téléphone est élevée.")
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("small" to "Petit", "normal" to "Normal", "large" to "Grand").forEach { (value, label) ->
                     FilterChip(
@@ -400,7 +400,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
             Line(
                 Ic.refresh,
                 "Vider le cache",
-                cacheNote.ifEmpty { if (running) "Indisponible pendant un téléchargement." else "Libère l'espace des fichiers temporaires." },
+                cacheNote.ifEmpty { if (running) "Indisponible pendant un téléchargement." else "Supprime les fichiers temporaires pour libérer de l'espace." },
                 onClick = if (running) null else ({
                     cacheNote = "Cache vidé : " + Maintenance.clearCache(context)
                 })
@@ -409,7 +409,7 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 Line(
                     Ic.shield,
                     "Quitter le mode sans échec",
-                    "PDL redémarrera normalement au prochain lancement.",
+                    "Au prochain lancement, PDL démarrera normalement.",
                     onClick = {
                         context.getSharedPreferences("padesco", 0).edit().putInt("crashes", 0).apply()
                         Safe.on = false
@@ -427,11 +427,11 @@ fun SettingsScreen(model: AppModel, running: Boolean, actions: Actions) {
                 )
                 UpdateCard(model, running, actions)
             }
-            Line(Ic.info, "Comment ça marche", onClick = { model.guide = true })
+            Line(Ic.info, "Guide d'utilisation", onClick = { model.guide = true })
             Line(Ic.share, "Partager PDL", onClick = actions.shareApp)
-            Line(Ic.info, "Envoyer un retour", "Écris à DJ PADESCO par WhatsApp ou e-mail", onClick = { contact = true })
-            Line(Ic.shield, "Confidentialité", onClick = { model.screen = "privacy" })
-            Line(Ic.info, "PDL ${BuildConfig.VERSION_NAME}", "© 2026 Padesco Digital Studio · GPL-3.0 · Licences", onClick = { licenses = true })
+            Line(Ic.info, "Envoyer un retour", "Contacter DJ PADESCO par WhatsApp ou par e-mail", onClick = { contact = true })
+            Line(Ic.shield, "Données et confidentialité", onClick = { model.screen = "privacy" })
+            Line(Ic.info, "PDL ${BuildConfig.VERSION_NAME}", "© 2026 PADESCO Digital Studio · GPL-3.0 · Licences open source", onClick = { licenses = true })
         }
         Section("Informations légales") {
             Line(Ic.shield, "Politique de confidentialité", onClick = { model.openWeb("https://dj-padesco-site-officiel.vercel.app/pdl/privacy") })
@@ -451,16 +451,17 @@ fun PrivacyScreen(model: AppModel) {
     ) {
         TopBar("Confidentialité") { model.screen = "settings" }
         listOf(
-            "Pas de compte" to "PDL ne demande ni inscription, ni nom, ni numéro.",
-            "Pas de publicité ni de suivi" to "L'application ne contient ni régie publicitaire ni outil de statistiques.",
-            "Tes fichiers" to "Ils restent sur ton téléphone, dans Download/PADESCO Downloader. Tes autres vidéos et musiques ne sont lues que si tu l'autorises, et ne sont envoyées nulle part.",
-            "Connexions" to "PDL contacte les sites des liens que tu analyses, YouTube, SoundCloud, Dailymotion, Bandcamp, Internet Archive, PeerTube (par Sepia Search), Wikimedia, les podcasts (annuaire iTunes d'Apple et sites des flux), Audius, NASA, Openverse et Jamendo quand tu fais une recherche, le service de suggestions de YouTube pendant que tu tapes, les sites que tu ouvres dans PDL, et GitHub pour les mises à jour de l'application et du moteur, les annonces et l'état des sources. Ces services voient ton adresse IP.",
-            "Presse-papiers" to "Le lien copié est lu sur ton téléphone pour te proposer de l'analyser.",
-            "PDL Kids" to "La liste des contenus validés par les parents, l'âge choisi et les mots bloqués restent sur ton téléphone. En mode Kids, PDL contacte les sources que le parent a choisies et Project Gutenberg (livres) pour afficher des contenus.",
-            "Contact" to "Si tu écris à DJ PADESCO par WhatsApp ou e-mail, ton message passe par ton application WhatsApp ou e-mail. Il contient la version de PDL, la version d'Android et le modèle de ton téléphone.",
-            "Historique" to "Les liens récents sont gardés sur ton téléphone. Tu peux les effacer.",
-            "Voix" to "Si la voix de secours est utilisée, elle passe par le moteur vocal de ton téléphone.",
-            "Responsabilité" to "Télécharge seulement les contenus que tu as le droit de télécharger."
+            "Aucun compte requis" to "PDL ne demande ni inscription, ni nom, ni numéro de téléphone.",
+            "Ni publicité ni suivi" to "PDL ne contient ni publicité, ni outil de mesure d'audience, ni outil de suivi.",
+            "Fichiers" to "Les fichiers téléchargés sont enregistrés sur l'appareil, dans Download/PADESCO Downloader. Les autres vidéos et musiques de l'appareil ne sont lues qu'avec l'autorisation de l'utilisateur et ne sont transmises à aucun serveur.",
+            "Connexions" to "Pour fonctionner, PDL se connecte aux services suivants : les sites des liens analysés, YouTube, SoundCloud, Dailymotion, Bandcamp, Internet Archive, PeerTube (via Sepia Search), Wikimedia, les annuaires de podcasts (Apple iTunes) et leurs flux, Audius, NASA, Openverse et Jamendo lors d'une recherche, TMDB, Jikan, iptv-org, Free-TV, le catalogue PDL hébergé sur Vercel, le service de suggestions de YouTube pendant la saisie, les sites ouverts dans PDL, ainsi que GitHub pour les mises à jour de l'application et du moteur, les annonces et l'état des sources. Ces services peuvent recevoir l'adresse IP de l'appareil.",
+            "Presse-papiers" to "Le lien copié est lu uniquement sur l'appareil, afin de proposer son analyse.",
+            "PDL Kids" to "La liste des contenus validés par les parents, l'âge choisi et les mots bloqués sont conservés sur l'appareil. En mode Kids, PDL se connecte aux sources choisies par le parent et à Project Gutenberg (livres) pour afficher les contenus.",
+            "Contact" to "Lorsqu'un message est adressé à DJ PADESCO par WhatsApp ou par e-mail, il transite par l'application correspondante de l'appareil. Il inclut la version de PDL, la version d'Android et le modèle de l'appareil.",
+            "Historique" to "Les liens récents sont conservés sur l'appareil et peuvent être effacés à tout moment.",
+            "Voix" to "Lorsque la voix de secours est utilisée, elle repose sur le moteur de synthèse vocale de l'appareil.",
+            "Responsabilité" to "Ne télécharger que des contenus pour lesquels l'utilisateur dispose des droits ou d'une autorisation.",
+            "Crédits" to "This product uses the TMDB API but is not endorsed or certified by TMDB."
         ).forEach { (title, text) ->
             Column {
                 Text(title, color = InkMain, fontWeight = FontWeight.Bold)
@@ -478,13 +479,13 @@ private fun ExtraSettings(model: AppModel) {
     var note by remember { mutableStateOf("") }
 
     Section("Fonctionnalités") {
-        Line(Ic.compass, "Explorer", "Carte sur l'accueil et entrée dans le menu") {
+        Line(Ic.compass, "Explorer", "Raccourci sur l'accueil et accès depuis le menu") {
             Switch(checked = Features.explorer, onCheckedChange = { Features.set(context, "explorer", it) })
         }
-        Line(Ic.gamepad, "Jeux", "Onglet de jeux dans la barre du bas") {
+        Line(Ic.gamepad, "Jeux", "Onglet Jeux dans la barre de navigation") {
             Switch(checked = Features.games, onCheckedChange = { Features.set(context, "games", it) })
         }
-        Line(Ic.star, "Suggestions sur l'accueil", "Rangées de vidéos et musiques (utilise des données mobiles)") {
+        Line(Ic.star, "Suggestions sur l'accueil", "Sélections de vidéos et de musiques (consomme des données mobiles)") {
             Switch(checked = Features.discover, onCheckedChange = { Features.set(context, "discover", it) })
         }
     }
@@ -509,19 +510,19 @@ private fun ExtraSettings(model: AppModel) {
             Explorer.clearHistory(context)
             note = "Historique effacé."
         })
-        Line(Ic.refresh, "Rétablir les favoris", "Remet la liste de départ", onClick = {
+        Line(Ic.refresh, "Rétablir les favoris", "Restaure la liste de favoris par défaut", onClick = {
             Explorer.resetFavorites(context)
             note = "Favoris rétablis."
         })
     }
     Section("Tutoriels") {
         Tour.all.forEach { def ->
-            Line(Ic.bulb, if (def.id == "news") "Revoir les nouveautés" else "Rejouer : ${def.label}", if (Tour.seen(context, def.id)) "Déjà vu" else "Pas encore vu", onClick = {
+            Line(Ic.bulb, if (def.id == "news") "Revoir les nouveautés" else "Revoir : ${def.label}", if (Tour.seen(context, def.id)) "Déjà consulté" else "Non consulté", onClick = {
                 model.screen = def.screen
                 Tour.start(def)
             })
         }
-        Line(Ic.refresh, "Réactiver tous les tutoriels", "Ils se relanceront à la prochaine visite de chaque écran", onClick = {
+        Line(Ic.refresh, "Réactiver tous les tutoriels", "Ils s'afficheront de nouveau à la prochaine ouverture de chaque écran", onClick = {
             Tour.reset(context)
             note = "Tutoriels réactivés."
         })
